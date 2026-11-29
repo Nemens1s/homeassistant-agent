@@ -6,6 +6,14 @@ produces: the next patch by default (the bump workflow sets it), or a
 minor/major version set by hand in `pyproject.toml` + `config.yaml`
 (the workflow then leaves it alone).
 
+## 0.5.2
+
+### Changed
+
+- `schedule_at_time` now accepts common clock forms for `at` (`6pm`,
+  `18.00`, `18:00h`, `1800`, `6 o'clock`, `noon`, `half past six`,
+  `quarter to seven`), so small models no longer get rejected and retry.
+
 ## 0.5.1
 
 ### Changed

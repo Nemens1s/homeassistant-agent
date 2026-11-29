@@ -8,6 +8,8 @@ from app.events.clock import (
     current_local_time,
     format_clock,
     from_key,
+    normalise_at,
+    normalise_clock_time,
     parse_clock,
     resolve_fire_at,
     to_key,
@@ -103,3 +105,50 @@ async def test_current_local_time_none_when_off_or_unreadable():
     assert await current_local_time(_ctx(_ClockRest("09:32 05-10-2026"), clock_entity="")) is None
     assert await current_local_time(_ctx(_ClockRest(fail=True))) is None
     assert await current_local_time(_ctx(_ClockRest("unavailable"))) is None
+
+
+@pytest.mark.parametrize(
+    "raw, expected",
+    [
+        ("18:00", "18:00"),
+        ("18.00", "18:00"),
+        ("18 00", "18:00"),
+        ("1800", "18:00"),
+        ("18:00h", "18:00"),
+        ("7:05", "07:05"),
+        ("6pm", "18:00"),
+        ("6 pm", "18:00"),
+        ("6:30pm", "18:30"),
+        ("12am", "00:00"),
+        ("12pm", "12:00"),
+        ("6 o'clock", "06:00"),
+        ("six oclock", "06:00"),
+        ("noon", "12:00"),
+        ("midnight", "00:00"),
+        ("half past six", "06:30"),
+        ("quarter past six", "06:15"),
+        ("quarter to seven", "06:45"),
+        ("  6 PM ", "18:00"),
+    ],
+)
+def test_normalise_clock_time_accepts(raw, expected):
+    assert normalise_clock_time(raw) == expected
+
+
+@pytest.mark.parametrize("raw", ["25:00", "6", "tonight", "180", "13pm", None, ""])
+def test_normalise_clock_time_rejects(raw):
+    assert normalise_clock_time(raw) is None
+
+
+@pytest.mark.parametrize(
+    "raw, expected",
+    [
+        ("6pm", "18:00"),
+        ("18.00 06-10-2026", "18:00 06-10-2026"),
+        ("6:30pm 06-10-2026", "18:30 06-10-2026"),
+        ("18:00 06-10-2026", "18:00 06-10-2026"),
+        ("tonight", "tonight"),  # left for resolve_fire_at to reject
+    ],
+)
+def test_normalise_at_keeps_date_suffix(raw, expected):
+    assert normalise_at(raw) == expected
