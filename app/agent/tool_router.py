@@ -86,7 +86,10 @@ _KEYWORDS: dict[str, tuple[str, ...]] = {
     "get_areas": _ROOM_OVERVIEW,
     "list_devices": _ROOM_OVERVIEW,
     "schedule_on_state_change": _DEFERRED,
-    "schedule_at_time": _DEFERRED + ("minutes", "hours", " at ", "o'clock"),
+    "schedule_at_time": _DEFERRED + (
+        "minute", " min", "hour", " at ", "o'clock", "o’clock", "pm", "p.m", "noon",
+        "midnight", "evening", "half past", "quarter to",
+    ),
     "list_scheduled": _NOTE_ADMIN,
     "cancel_scheduled": _NOTE_ADMIN,
     "notify_user": ("[event]", "notify", "notification", "message me", "send me", "ping me"),

@@ -4,6 +4,10 @@
 phrase, turns it into the `at` / `in_minutes` that schedule_at_time takes,
 and returns the rest of the sentence as `remainder`. Pure: `now` (the HA
 clock's wall time) is passed in, nothing is read here.
+
+A wrong parse becomes a wrong reminder, so the grammar refuses rather than
+guesses: two time phrases, a day it does not understand (friday, next week,
+in 2 days), or nothing left to remind about all return None.
 """
 
 from __future__ import annotations
@@ -12,31 +16,46 @@ import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from app.events.clock import normalise_clock_time
+from app.events.clock import CLOCK_TIME_PATTERN, MAX_IN_MINUTES, normalise_clock_time
 
-# Every surface form normalise_clock_time accepts, as a searchable phrase.
-_TIME = (
-    r"(?:noon|midday|midnight"
-    r"|(?:half|quarter)\s+(?:past|to)\s+\w+"
-    r"|\w+\s*o'?clock"
-    r"|\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)"
-    r"|\d{1,2}[:.\s]\d{2}h?"
-    r"|\d{4}h?)"
-)
+# Right after "at" a bare "1800" or "18 00" is a time; anywhere else it is
+# as likely a year or a room number.
+_AT_TIME = rf"(?:{CLOCK_TIME_PATTERN}|\d{{1,2}}\s\d{{2}}|\d{{4}}(?:\s*h\b)?)"
+_END = r"(?![\w:.])"
+# "tonight at 6", "this evening at 6" lend their half of the day to the time.
+_PART_BEFORE = r"(?:(?P<part>tonight|this\s+(?:morning|afternoon|evening))\s+)?"
 
-_REMIND_ME_RE = re.compile(r"^remind\s+me\b\s*", re.IGNORECASE)
-_TO_THAT_RE = re.compile(r"^(?:to|that)\b\s*", re.IGNORECASE)
+_FLAGS = re.IGNORECASE | re.ASCII
+_REMIND_ME_RE = re.compile(r"^(?:please\s+)?remind\s+me\b\s*", _FLAGS)
+_CONNECTOR_RE = re.compile(r"^(?:to|that|about)\b\s*", _FLAGS)
 _TOMORROW_RE = re.compile(
-    rf"\b(?:tomorrow\s+at\s+(?P<a>{_TIME})|at\s+(?P<b>{_TIME})\s+tomorrow)(?!\w)",
-    re.IGNORECASE,
+    rf"\btomorrow\s+(?:at\s+)?(?P<a>{_AT_TIME}){_END}"
+    rf"|\bat\s+(?P<b>{_AT_TIME})\s+tomorrow\b",
+    _FLAGS,
 )
+_AT_RE = re.compile(
+    rf"(?:\btoday\s+)?{_PART_BEFORE}\bat\s+(?P<a>{_AT_TIME}){_END}(?:\s+today\b)?", _FLAGS)
 _IN_RE = re.compile(
-    r"\bin\s+(?P<amount>an|a|half\s+an|\d+)\s+(?P<unit>minutes?|mins?|hours?|h)\b",
-    re.IGNORECASE,
+    r"\bin\s+(?:"
+    r"(?P<hours>\d+|an|a|one)\s+(?:hours?|hrs?|h)"
+    r"(?:\s+(?:and\s+)?(?:(?P<extra>\d+)\s+(?:minutes?|mins?)|(?P<half>a\s+half)))?"
+    r"|(?P<half_hour>half\s+an\s+hour)"
+    r"|(?P<minutes>\d+)\s+(?:minutes?|mins?)"
+    r")\b",
+    _FLAGS,
 )
-_AT_RE = re.compile(rf"\bat\s+(?P<a>{_TIME})(?!\w)", re.IGNORECASE)
-_LEADING_RE = re.compile(rf"^(?P<a>{_TIME})(?!\w)", re.IGNORECASE)
-_TRAILING_RE = re.compile(rf"(?<!\w)(?P<a>{_TIME})$", re.IGNORECASE)
+# Without "at", "21.50" is as likely a setpoint as a time.
+_DECIMAL_RE = re.compile(r"\d\.\d")
+_LEADING_RE = re.compile(rf"^{_PART_BEFORE}(?P<a>{CLOCK_TIME_PATTERN}){_END}", _FLAGS)
+_TRAILING_RE = re.compile(rf"(?<![\w:.]){_PART_BEFORE}(?P<a>{CLOCK_TIME_PATTERN})$", _FLAGS)
+
+# Left in the remainder these mean a day the grammar did not schedule for.
+_UNHANDLED_DAY_RE = re.compile(
+    r"\b(tomorrow|tonight|today|monday|tuesday|wednesday|thursday|friday|saturday|"
+    r"sunday|weekend|week|month|year|days?|next|later)\b"
+    r"|\bon the\b|\b\d{1,2}[-./]\d{1,2}\b|\bin \d",
+    _FLAGS,
+)
 
 
 @dataclass(frozen=True)
@@ -48,53 +67,83 @@ class ParsedTime:
 
 def _clean(text: str) -> str:
     text = " ".join(text.split())
-    return text.strip(" ,.;:-")
+    return text.strip(" ,.;:-!")
 
 
 def _cut(text: str, match: re.Match) -> str:
     return text[: match.start()] + " " + text[match.end():]
 
 
+def _clock_time(match: re.Match, group: str) -> str | None:
+    phrase = match.group(group)
+    part = match.groupdict().get("part")
+    if part:
+        part = " ".join(part.lower().split()).replace("this ", "in the ")
+        clock_time = normalise_clock_time(f"{phrase} {part}")
+        if clock_time is not None:
+            return clock_time
+    return normalise_clock_time(phrase)
+
+
 def _in_minutes(match: re.Match) -> int | None:
-    amount = match.group("amount").lower()
-    unit = match.group("unit").lower()
-    is_hours = unit.startswith("h")
-    if amount in ("an", "a"):
-        if not is_hours:
-            return None  # "in a minute" is a figure of speech, not a schedule
-        return 60
-    if " " in amount:  # "half an"
-        if not is_hours:
-            return None
+    if match.group("half_hour"):
         return 30
-    number = int(amount)
-    if is_hours:
-        number = number * 60
-    if number < 1:
+    if match.group("minutes"):
+        total = int(match.group("minutes"))
+    else:
+        hours = match.group("hours").lower()
+        if hours in ("an", "a", "one"):
+            total = 60
+        else:
+            total = int(hours) * 60
+        if match.group("extra"):
+            total = total + int(match.group("extra"))
+        if match.group("half"):
+            total = total + 30
+    if total < 1 or total > MAX_IN_MINUTES:
         return None
-    return number
+    return total
+
+
+def _relative_and_clock(text: str) -> list[tuple[str | None, int | None, re.Match]]:
+    """Every "in N minutes" and "at <time>" phrase that parses."""
+    found = []
+    for match in _IN_RE.finditer(text):
+        minutes = _in_minutes(match)
+        if minutes is not None:
+            found.append((None, minutes, match))
+    for match in _AT_RE.finditer(text):
+        clock_time = _clock_time(match, "a")
+        if clock_time is not None:
+            found.append((clock_time, None, match))
+    return found
 
 
 def _find_time(text: str, now: datetime) -> tuple[str | None, int | None, str] | None:
-    match = _TOMORROW_RE.search(text)
-    if match:
+    tomorrow = []
+    for match in _TOMORROW_RE.finditer(text):
         clock_time = normalise_clock_time(match.group("a") or match.group("b"))
         if clock_time is not None:
-            day = (now + timedelta(days=1)).strftime("%d-%m-%Y")
-            return f"{clock_time} {day}", None, _cut(text, match)
+            tomorrow.append((clock_time, match))
+    if len(tomorrow) > 1:
+        return None
+    if len(tomorrow) == 1:
+        clock_time, match = tomorrow[0]
+        day = (now + timedelta(days=1)).strftime("%d-%m-%Y")
+        return f"{clock_time} {day}", None, _cut(text, match)
 
-    match = _IN_RE.search(text)
-    if match:
-        minutes = _in_minutes(match)
-        if minutes is not None:
-            return None, minutes, _cut(text, match)
+    found = _relative_and_clock(text)
+    if len(found) > 1:
+        return None  # two times: which one did they mean?
+    if len(found) == 1:
+        at, in_minutes, match = found[0]
+        return at, in_minutes, _cut(text, match)
 
-    patterns = (_AT_RE, _LEADING_RE, _TRAILING_RE)
-    for pattern in patterns:
+    for pattern in (_LEADING_RE, _TRAILING_RE):
         match = pattern.search(text)
-        if match is None:
+        if match is None or _DECIMAL_RE.search(match.group("a")):
             continue
-        clock_time = normalise_clock_time(match.group("a"))
+        clock_time = _clock_time(match, "a")
         if clock_time is not None:
             return clock_time, None, _cut(text, match)
     return None
@@ -102,8 +151,8 @@ def _find_time(text: str, now: datetime) -> tuple[str | None, int | None, str] |
 
 def parse_deferred_time(text: str, now: datetime) -> ParsedTime | None:
     """The time phrase in `text` as schedule_at_time arguments, or None when
-    the text names no time this grammar understands."""
-    sentence = _clean(text)
+    the text names no time this grammar understands, or more than one."""
+    sentence = _clean(text.replace("’", "'"))
     reminding = _REMIND_ME_RE.match(sentence)
     if reminding:
         sentence = sentence[reminding.end():]
@@ -115,5 +164,7 @@ def parse_deferred_time(text: str, now: datetime) -> ParsedTime | None:
 
     rest = _clean(rest)
     if reminding:
-        rest = _clean(_TO_THAT_RE.sub("", rest, count=1))
+        rest = _clean(_CONNECTOR_RE.sub("", rest, count=1))
+    if not rest or _UNHANDLED_DAY_RE.search(rest):
+        return None
     return ParsedTime(at=at, in_minutes=in_minutes, remainder=rest)

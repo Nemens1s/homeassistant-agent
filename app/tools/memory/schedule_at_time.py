@@ -22,8 +22,8 @@ from app.tools.registry import register
 class Params(BaseModel):
     at: str | None = Field(
         None,
-        description="Local clock time, next occurrence: '18:00', '6pm', 'half past six' etc. "
-        "all work. Add ' DD-MM-YYYY' for a specific day.",
+        description="Local 24-hour time 'HH:MM' (next occurrence), or 'HH:MM DD-MM-YYYY'. "
+        "'6pm' and '6 in the evening' are also accepted.",
     )
     in_minutes: int | None = Field(
         None, description="Minutes from now, for 'in 20 minutes'. Use instead of 'at'."
@@ -51,6 +51,7 @@ class Params(BaseModel):
     def _normalise_at(cls, value: str | None) -> str | None:
         # Small models write 6pm / 18.00 / 18:00h; accept them instead of
         # bouncing an invalid_params back for another full model call.
+        # resolve_fire_at normalises too; this keeps the stored args clean.
         return normalise_at(value)
 
 

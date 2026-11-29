@@ -165,3 +165,50 @@ async def test_slow_ha_does_not_hold_the_request():
 def test_sync_call_passes_through():
     mw = PreFetchMiddleware()
     assert mw.wrap_model_call(_request([HumanMessage("is anyone home?")]), lambda r: "model") == "model"
+
+
+class _ClockRest(_Rest):
+    def __init__(self, clock="09:32 05-10-2026"):
+        super().__init__()
+        self._clock = clock
+
+    async def get_state(self, entity_id):
+        if entity_id == "sensor.clock":
+            self.calls += 1
+            if self._clock is None:
+                raise ConnectionError("down")
+            return {"entity_id": entity_id, "state": self._clock}
+        return await super().get_state(entity_id)
+
+
+@pytest.mark.asyncio
+async def test_reminder_becomes_a_synthetic_schedule_call():
+    mw = PreFetchMiddleware(rest=_ClockRest(), clock_entity="sensor.clock")
+    request = _request([HumanMessage("remind me tomorrow at 6 in the evening to call mum")],
+                       tools=TOOLS | {"schedule_at_time"})
+    resp = await mw.awrap_model_call(request, _fail_handler)
+    call = resp.tool_calls[0]
+    assert call["name"] == "schedule_at_time"
+    assert call["args"] == {"at": "18:00 06-10-2026", "reminder": "Call mum",
+                            "instruction": "Remind the user: call mum."}
+
+
+@pytest.mark.asyncio
+async def test_reminder_rule_off_without_clock_or_when_clock_unreadable():
+    async def handler(request):
+        return AIMessage("model")
+
+    tools = TOOLS | {"schedule_at_time"}
+    message = [HumanMessage("remind me at 18:00 to call mum")]
+    off = PreFetchMiddleware(rest=_ClockRest())
+    assert (await off.awrap_model_call(_request(message, tools=tools), handler)).content == "model"
+    down = PreFetchMiddleware(rest=_ClockRest(clock=None), clock_entity="sensor.clock")
+    assert (await down.awrap_model_call(_request(message, tools=tools), handler)).content == "model"
+
+
+@pytest.mark.asyncio
+async def test_clock_is_read_only_for_a_reminder():
+    rest = _ClockRest()
+    mw = PreFetchMiddleware(rest=rest, clock_entity="sensor.clock")
+    await mw.decide("is anyone home?", TOOLS | {"schedule_at_time"})
+    assert rest.calls == 0

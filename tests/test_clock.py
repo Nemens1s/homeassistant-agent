@@ -66,6 +66,10 @@ def test_full_future_time():
     assert resolve_fire_at(NOW, "18:00 06-10-2026", None) == datetime(2026, 10, 6, 18, 0)
 
 
+def test_loose_time_is_normalised():
+    assert resolve_fire_at(NOW, "6 in the evening", None) == datetime(2026, 10, 5, 18, 0)
+
+
 def test_full_past_time_is_rejected():
     with pytest.raises(FireTimeError) as info:
         resolve_fire_at(NOW, "08:00 05-10-2026", None)
@@ -74,7 +78,7 @@ def test_full_past_time_is_rejected():
 
 @pytest.mark.parametrize(
     "at, in_minutes",
-    [(None, None), ("18:00", 30), ("6pm", None), (None, 0)],
+    [(None, None), ("18:00", 30), ("tonight", None), (None, 0), (None, 10**10)],
 )
 def test_bad_combinations_are_invalid(at, in_minutes):
     with pytest.raises(FireTimeError) as info:
@@ -121,13 +125,24 @@ async def test_current_local_time_none_when_off_or_unreadable():
         ("6:30pm", "18:30"),
         ("12am", "00:00"),
         ("12pm", "12:00"),
-        ("6 o'clock", "06:00"),
-        ("six oclock", "06:00"),
+        ("6 p.m.", "18:00"),
+        ("6pm.", "18:00"),
+        ("7 a.m", "07:00"),
+        ("18 o'clock", "18:00"),
+        ("6 o'clock in the evening", "18:00"),
+        ("six o’clock in the morning", "06:00"),
         ("noon", "12:00"),
         ("midnight", "00:00"),
-        ("half past six", "06:30"),
-        ("quarter past six", "06:15"),
-        ("quarter to seven", "06:45"),
+        ("6 in the evening", "18:00"),
+        ("6 tonight", "18:00"),
+        ("11 at night", "23:00"),
+        ("2 at night", "02:00"),
+        ("3 in the afternoon", "15:00"),
+        ("half past six in the evening", "18:30"),
+        ("quarter past six in the morning", "06:15"),
+        ("quarter to seven in the evening", "18:45"),
+        ("quarter to one in the afternoon", "12:45"),
+        ("18:00 in the evening", "18:00"),
         ("  6 PM ", "18:00"),
     ],
 )
@@ -135,7 +150,12 @@ def test_normalise_clock_time_accepts(raw, expected):
     assert normalise_clock_time(raw) == expected
 
 
-@pytest.mark.parametrize("raw", ["25:00", "6", "tonight", "180", "13pm", None, ""])
+@pytest.mark.parametrize("raw", [
+    "25:00", "6", "tonight", "180", "13pm", None, "",
+    # 12-hour without a day part: morning or evening is never guessed
+    "half past six", "6 o'clock", "quarter to seven",
+    "12 in the evening", "² o'clock",
+])
 def test_normalise_clock_time_rejects(raw):
     assert normalise_clock_time(raw) is None
 

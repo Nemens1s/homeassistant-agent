@@ -3,7 +3,7 @@
 # without a live LLM. Each row: a prompt and the expected pre-fetch
 # (`prefetch: null` = none). The fixture home has the areas Bedroom, Kitchen
 # and Living Room, the entity_ids under `known`, and every tool enabled unless
-# `disabled` lists some.
+# `disabled` lists some. The HA clock reads 09:32 05-10-2026 (reminder rows).
 - prompt: "What is the state of light.living_room_lamp?"
   prefetch: {tool: get_entity_state, args: {entity_id: light.living_room_lamp}, rule: entity_id}
 - prompt: "Is sensor.unknown_thing on?"
@@ -116,3 +116,27 @@
   prefetch: {tool: get_error_log, args: {}, rule: keyword}
 - prompt: "What is sensor.reminders_count?"
   prefetch: null  # not in the fixture home
+# D5: plain reminders, parsed by tools/helpers/timegrammar.py.
+- prompt: "remind me at 18:00 to call mum"
+  prefetch: {tool: schedule_at_time, args: {at: "18:00", instruction: "Remind the user: call mum.", reminder: Call mum}, rule: reminder}
+- prompt: "Remind me at 6 in the evening to call mum"
+  prefetch: {tool: schedule_at_time, args: {at: "18:00", instruction: "Remind the user: call mum.", reminder: Call mum}, rule: reminder}
+- prompt: "remind me in 20 minutes to take the pizza out"
+  prefetch: {tool: schedule_at_time, args: {in_minutes: 20, instruction: "Remind the user: take the pizza out.", reminder: Take the pizza out}, rule: reminder}
+- prompt: "remind me in 15 min to check the laundry"
+  prefetch: {tool: schedule_at_time, args: {in_minutes: 15, instruction: "Remind the user: check the laundry.", reminder: Check the laundry}, rule: reminder}
+- prompt: "remind me tomorrow at 7:30 to take out the bins"
+  prefetch: {tool: schedule_at_time, args: {at: "07:30 06-10-2026", instruction: "Remind the user: take out the bins.", reminder: Take out the bins}, rule: reminder}
+- prompt: "remind me at half past six to call mum"
+  prefetch: null
+- prompt: "remind me on friday at 18:00 to pay rent"
+  prefetch: null
+- prompt: "remind me at 18:00 to call mum, then turn off the lights"
+  prefetch: null
+- prompt: "remind me at 18:00 to check light.living_room_lamp"
+  prefetch: null
+- prompt: "remind me at 18:00 to call mum"
+  disabled: [schedule_at_time]
+  prefetch: null
+- prompt: "in 20 minutes turn off the lights"
+  prefetch: null
