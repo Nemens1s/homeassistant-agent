@@ -6,6 +6,20 @@ produces: the next patch by default (the bump workflow sets it), or a
 minor/major version set by hand in `pyproject.toml` + `config.yaml`
 (the workflow then leaves it alone).
 
+## 0.5.3
+
+### Changed
+
+- With the language layer on, the message language is now detected locally
+  before lang-mt is called. A confidently English message skips lang-mt
+  entirely (no translation delay); other languages are translated with an
+  explicit source language instead of `auto`. Messages under three words
+  use the prior instead of detection.
+- New option `person_language_map` (`person: person.ilja`, `language: ru`):
+  the speaker's usual language is the first prior when detection is unsure,
+  ahead of the thread's last language and `default_language`.
+- English memory notes are no longer sent through lang-mt.
+
 ## 0.5.2
 
 ### Changed

@@ -131,7 +131,10 @@ class ChatTurn:
 
     async def translate_in(self) -> str:
         """Translate the user's message; everything after this is English."""
-        self.inbound = await self._language.inbound(self._req.message, self._req.thread_id)
+        # resolve_context() runs first: the speaker is the language prior.
+        self.inbound = await self._language.inbound(
+            self._req.message, self._req.thread_id, self.facts.person_entity_id
+        )
         set_language_attributes(self._span, self._language, self.inbound)
         # gosling.input.text is the English text the agent saw; the original
         # lives under gosling.lang.original_text.
@@ -233,8 +236,8 @@ async def chat(req: ChatRequest, request: Request) -> ChatResponse:
             _set_span(span, **{C.GOSLING_OUTCOME: "ok"})
             return ChatResponse(reply=reply.text, degraded=True, language="en")
 
-        english = await turn.translate_in()
         await turn.resolve_context()
+        english = await turn.translate_in()
         configurable = {"thread_id": req.thread_id}
         configurable.update(turn.configurable())
         try:
@@ -312,8 +315,8 @@ async def chat_stream(req: ChatRequest, request: Request) -> StreamingResponse:
                         yield frame
                     return
 
-                english = await turn.translate_in()
                 await turn.resolve_context()
+                english = await turn.translate_in()
                 # Fast path is handled transparently by FastPathMiddleware inside the agent.
                 async for event in stream_events(
                     state.agent,

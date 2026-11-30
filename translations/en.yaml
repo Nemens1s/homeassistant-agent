@@ -111,6 +111,12 @@ configuration:
     description: >-
       Rename people for the agent. ha_name is the Home Assistant friendly_name
       (the lookup key); name is what the agent sees.
+  person_language_map:
+    name: Person language map
+    description: >-
+      The language each person usually speaks (person is the person entity,
+      language an ISO code from languages). Used when the language layer
+      cannot tell the language of a message.
   person_name_exclude:
     name: Person exclusions
     description: >-

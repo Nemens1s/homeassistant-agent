@@ -166,12 +166,22 @@ class Settings(BaseSettings):
     # Person exclusions: person entities whose friendly_name contains any of these
     # substrings (case-insensitive) are hidden from get_person_locations output.
     person_name_exclude: list[str] = []
+    # Speaker languages: list of {person: "person.ilja", language: "ru"}. The
+    # language layer uses it as the first prior when detection is unsure.
+    person_language_map: list[dict[str, str]] = []
 
     @property
     def person_name_lookup(self) -> dict[str, str]:
         lookup = {}
         for e in self.person_name_map:
             lookup[e["ha_name"]] = e["name"]
+        return lookup
+
+    @property
+    def person_language_lookup(self) -> dict[str, str]:
+        lookup = {}
+        for e in self.person_language_map:
+            lookup[e["person"]] = e["language"]
         return lookup
 
     @property

@@ -60,7 +60,7 @@ def _settings(**kwargs):
     )
 
 
-def _adapter(mt, tmp_path):
+def _adapter(mt, tmp_path, **kwargs):
     glossary_file = tmp_path / "glossary.yaml"
     glossary_file.write_text("- id: living_room\n  en: living room\n  ru: [гостиная, гостиной]\n", encoding="utf-8")
     return LanguageAdapter(
@@ -69,6 +69,7 @@ def _adapter(mt, tmp_path):
         languages=["en", "ru", "et"],
         default_language="en",
         min_confidence=0.5,
+        **kwargs,
     )
 
 
@@ -237,3 +238,29 @@ def test_no_overlay_without_a_durable_checkpointer(tmp_path):
     app = create_app(_settings(language_layer_enabled=True))
     with TestClient(app) as client:
         assert client.app.state.lang_overlay is None
+
+
+def test_person_language_map_reaches_the_adapter_through_chat_turn(tmp_path, monkeypatch):
+    from app.agent.run_scope import RequestFacts
+    from app.api import chat as chat_mod
+
+    async def resolve(ctx, device_id, user_id):
+        return RequestFacts("bedroom", "Bedroom", "Ilja", "person.ilja")
+
+    monkeypatch.setattr(chat_mod, "resolve_request_facts", resolve)
+    mt = FakeMT([MT("the light", src="ru"), MT("Свет", src="en")])
+    agent = FakeAgent(reply="The light.")
+    settings = _settings(person_language_map=[{"person": "person.ilja", "language": "ru"}])
+    app = create_app(settings)
+    with TestClient(app) as client:
+        client.app.state.agent = agent
+        client.app.state.language = _adapter(
+            mt, tmp_path, person_languages=settings.person_language_lookup)
+        resp = client.post("/api/chat", json={
+            "message": "свет", "context": {"device_id": "d1", "user_id": "u1"},
+        })
+
+    # A one-word message: the speaker's language decides, not detection.
+    assert mt.calls[0]["src"] == "ru"
+    assert agent.seen == ["the light"]
+    assert resp.json()["language"] == "ru"

@@ -99,8 +99,8 @@ async def test_thread_prior_is_sent_on_the_next_message(glossary):
     client = FakeMT([MT("the light", src="ru"), MT("the light", src="ru")])
     adapter = _adapter(client, glossary)
 
-    await adapter.inbound("свет", thread_id="t")
-    await adapter.inbound("свет", thread_id="t")
+    await adapter.inbound("включи свет пожалуйста", thread_id="t")
+    await adapter.inbound("включи свет пожалуйста", thread_id="t")
 
     assert client.calls[0]["prior"] is None
     assert client.calls[1]["prior"] == "ru"
@@ -124,8 +124,8 @@ async def test_low_confidence_falls_back_to_the_thread_prior(glossary):
     ])
     adapter = _adapter(client, glossary)
 
-    await adapter.inbound("свет", thread_id="t")
-    inbound = await adapter.inbound("свет", thread_id="t")
+    await adapter.inbound("включи свет пожалуйста", thread_id="t")
+    inbound = await adapter.inbound("включи свет пожалуйста", thread_id="t")
 
     assert inbound.language == "ru"
     assert inbound.source == "thread_prior"
@@ -248,9 +248,166 @@ async def test_thread_priors_are_bounded(glossary, monkeypatch):
     adapter = _adapter(client, glossary)
 
     for i in range(4):  # one more thread than the cap
-        await adapter.inbound("привет", thread_id=f"t{i}")
-    await adapter.inbound("привет", thread_id="t0")
-    await adapter.inbound("привет", thread_id="t3")
+        await adapter.inbound("привет как дела", thread_id=f"t{i}")
+    await adapter.inbound("привет как дела", thread_id="t0")
+    await adapter.inbound("привет как дела", thread_id="t3")
 
     assert client.calls[4]["prior"] is None  # t0 was the oldest: evicted
     assert client.calls[5]["prior"] == "ru"
+
+
+# ---------- local detector + per-person prior ----------
+
+class FakeDetector:
+    """Answers every text with one fixed detection."""
+
+    def __init__(self, detection):
+        self.detection = detection
+        self.calls = []
+
+    def detect(self, text):
+        self.calls.append(text)
+        return self.detection
+
+
+def _local_adapter(client, glossary, detection, **kwargs):
+    return _adapter(client, glossary, detector=FakeDetector(detection), **kwargs)
+
+
+async def test_confident_local_english_never_calls_lang_mt(glossary):
+    client = FakeMT([])
+    adapter = _local_adapter(client, glossary, ("en", 0.97))
+
+    inbound = await adapter.inbound("turn off the light", thread_id="t")
+
+    assert client.calls == []
+    assert inbound.english_text == "turn off the light"
+    assert inbound.language == "en"
+    assert inbound.source == "local"
+    assert inbound.translated is False
+
+
+async def test_confident_local_russian_translates_with_an_explicit_source(glossary):
+    client = FakeMT([MT("turn off the light in the [E1]", src="ru")])
+    adapter = _local_adapter(client, glossary, ("ru", 1.0))
+
+    inbound = await adapter.inbound("выключи свет в гостиной", thread_id="t")
+
+    assert client.calls[0]["src"] == "ru"
+    assert inbound.english_text == "turn off the light in the living room"
+    assert inbound.language == "ru"
+    assert inbound.source == "local"
+
+
+async def test_local_detection_updates_the_thread_prior(glossary):
+    client = FakeMT([MT("the light", src="ru"), MT("the light", src="ru")])
+    adapter = _local_adapter(client, glossary, ("ru", 1.0))
+    await adapter.inbound("выключи свет пожалуйста", thread_id="t")
+
+    adapter._detector.detection = None
+    await adapter.inbound("свет", thread_id="t")
+
+    assert client.calls[1]["src"] == "ru"
+
+
+async def test_low_confidence_uses_the_person_prior_first(glossary):
+    client = FakeMT([MT("?", src="et", confidence=0.2), MT("the light please", src="ru")])
+    adapter = _local_adapter(
+        client, glossary, ("et", 0.3), person_languages={"person.ilja": "ru"})
+    adapter._remember_prior("t", "et")
+
+    inbound = await adapter.inbound("svet pozhaluista vkljuchi", thread_id="t",
+                                    person_entity_id="person.ilja")
+
+    assert client.calls[0]["src"] == "auto"
+    assert client.calls[0]["prior"] == "ru"
+    assert client.calls[1]["src"] == "ru"
+    assert inbound.language == "ru"
+    assert inbound.source == "person_prior"
+
+
+async def test_low_confidence_without_a_person_uses_the_thread_prior(glossary):
+    client = FakeMT([MT("?", src="et", confidence=0.2), MT("the light please", src="ru")])
+    adapter = _local_adapter(
+        client, glossary, ("et", 0.3), person_languages={"person.ilja": "en"})
+    adapter._remember_prior("t", "ru")
+
+    inbound = await adapter.inbound("svet pozhaluista vkljuchi", thread_id="t",
+                                    person_entity_id="person.sofija")
+
+    assert client.calls[0]["prior"] == "ru"
+    assert inbound.source == "thread_prior"
+
+
+async def test_short_text_uses_the_prior_without_detection(glossary):
+    client = FakeMT([MT("the light", src="ru")])
+    detector = FakeDetector(("en", 0.99))
+    adapter = _adapter(client, glossary, detector=detector,
+                       person_languages={"person.ilja": "ru"})
+
+    inbound = await adapter.inbound("свет", thread_id="t", person_entity_id="person.ilja")
+
+    assert detector.calls == []
+    assert client.calls[0]["src"] == "ru"
+    assert inbound.source == "person_prior"
+    assert inbound.english_text == "the light"
+
+
+async def test_short_english_with_an_english_prior_never_calls_lang_mt(glossary):
+    client = FakeMT([])
+    adapter = _adapter(client, glossary, person_languages={"person.ilja": "en"})
+
+    inbound = await adapter.inbound("lights off", thread_id="t", person_entity_id="person.ilja")
+
+    assert client.calls == []
+    assert inbound.english_text == "lights off"
+
+
+async def test_local_detection_of_an_unlisted_language_is_ignored(glossary):
+    client = FakeMT([MT("turn on the light", src="ru")])
+    adapter = _local_adapter(client, glossary, ("de", 0.99))
+
+    await adapter.inbound("включи свет пожалуйста", thread_id="t")
+
+    assert client.calls[0]["src"] == "auto"
+
+
+async def test_a_failing_detector_falls_back_to_lang_mt(glossary):
+    class Broken:
+        def detect(self, text):
+            raise RuntimeError("boom")
+
+    client = FakeMT([MT("turn on the light", src="ru")])
+    adapter = _adapter(client, glossary, detector=Broken())
+
+    inbound = await adapter.inbound("включи свет пожалуйста", thread_id="t")
+
+    assert client.calls[0]["src"] == "auto"
+    assert inbound.source == "detector"
+
+
+async def test_local_translation_failure_fails_open(glossary):
+    client = FakeMT([LangMTError("mt_timeout")])
+    adapter = _local_adapter(client, glossary, ("ru", 1.0))
+
+    inbound = await adapter.inbound("включи свет пожалуйста", thread_id="t")
+
+    assert inbound.english_text == "включи свет пожалуйста"
+    assert inbound.translated is False
+    assert inbound.error == "mt_timeout"
+
+
+async def test_to_english_skips_lang_mt_for_a_confident_english_note(glossary):
+    client = FakeMT([])
+    adapter = _local_adapter(client, glossary, ("en", 0.95))
+
+    assert await adapter.to_english("Stop the vacuum now.") == ("Stop the vacuum now.", "en")
+    assert client.calls == []
+
+
+async def test_to_english_uses_the_local_language_as_source(glossary):
+    client = FakeMT([MT("Call mum tonight.", "ru")])
+    adapter = _local_adapter(client, glossary, ("ru", 1.0))
+
+    assert await adapter.to_english("Позвони маме вечером.") == ("Call mum tonight.", "ru")
+    assert client.calls[0]["src"] == "ru"

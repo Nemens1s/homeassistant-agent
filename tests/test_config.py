@@ -174,7 +174,7 @@ def test_visible_addon_options_are_minimal():
     assert set(cfg["options"]) == {
         "llm_url", "llm_model", "api_key", "allow_actions", "ai_actions_switch",
         "notify_action", "extra_instructions", "watched_entities", "clock_entity",
-        "event_confirmations_enabled", "person_name_map",
+        "event_confirmations_enabled", "person_name_map", "person_language_map",
         "language_layer_enabled", "languages", "disabled_tools",
     }
     for key in cfg["schema"]:
@@ -236,3 +236,19 @@ def test_languages_default_matches_addon_default():
     cfg = yaml.safe_load(Path("config.yaml").read_text())
     assert Settings.model_fields["languages"].default == ["en"]
     assert Settings.model_fields["languages"].default == cfg["options"]["languages"]
+
+
+def test_person_language_map_loads_from_options_json(tmp_path, monkeypatch):
+    options = tmp_path / "options.json"
+    options.write_text(json.dumps({
+        "person_language_map": [{"person": "person.ilja", "language": "ru"}],
+    }))
+    monkeypatch.setattr("app.config.OPTIONS_FILE", options)
+    s = load_settings()
+    assert s.person_language_lookup == {"person.ilja": "ru"}
+
+
+def test_person_language_map_is_in_the_addon_schema():
+    cfg = yaml.safe_load(Path("config.yaml").read_text())
+    assert cfg["options"]["person_language_map"] == []
+    assert cfg["schema"]["person_language_map"] == [{"person": "str", "language": "str"}]

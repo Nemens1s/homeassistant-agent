@@ -9,6 +9,7 @@ import logging
 
 from app.i18n.adapter import Inbound, LanguageAdapter, NoopLanguageAdapter
 from app.i18n.client import LangMTClient
+from app.i18n.detect import build_detector
 from app.i18n.glossary import Glossary
 from app.telemetry import conventions as C
 
@@ -52,6 +53,8 @@ def build_language_adapter(settings):
         languages=settings.languages,
         default_language=settings.default_language,
         min_confidence=settings.min_confidence,
+        detector=build_detector(settings.languages),
+        person_languages=settings.person_language_lookup,
     )
 
 
