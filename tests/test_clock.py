@@ -143,6 +143,9 @@ async def test_current_local_time_none_when_off_or_unreadable():
         ("quarter to seven in the evening", "18:45"),
         ("quarter to one in the afternoon", "12:45"),
         ("18:00 in the evening", "18:00"),
+        ("00:30 at night", "00:30"),
+        ("6:30 in the evening", "18:30"),
+        ("9:00 in the evening", "21:00"),
         ("  6 PM ", "18:00"),
     ],
 )
@@ -155,6 +158,7 @@ def test_normalise_clock_time_accepts(raw, expected):
     # 12-hour without a day part: morning or evening is never guessed
     "half past six", "6 o'clock", "quarter to seven",
     "12 in the evening", "² o'clock",
+    "18:00 in the morning", "00:30 in the evening",
 ])
 def test_normalise_clock_time_rejects(raw):
     assert normalise_clock_time(raw) is None

@@ -21,12 +21,13 @@ NOW = datetime(2026, 10, 5, 9, 32)
         ("remind me tomorrow at 7:30 to take out the bins", "07:30 06-10-2026", None, "take out the bins"),
         ("remind me at 8am tomorrow to water plants", "08:00 06-10-2026", None, "water plants"),
         ("18:00 start the dishwasher", "18:00", None, "start the dishwasher"),
+        ("remind me at 18 30 to call mum", "18:30", None, "call mum"),
+        ("remind me to look at 1234 at 6pm", "18:00", None, "look at 1234"),
         ("lock the front door at half past ten tonight", "22:30", None, "lock the front door"),
         ("remind me at 6 in the evening to call mum", "18:00", None, "call mum"),
         ("remind me this evening at 6 to call mum", "18:00", None, "call mum"),
         ("remind me in 1 hour 30 minutes to check the oven", None, 90, "check the oven"),
         ("in an hour and a half check the oven", None, 90, "check the oven"),
-        ("remind me at 1800 to call mum", "18:00", None, "call mum"),
         ("remind me at 6pm today to call mum", "18:00", None, "call mum"),
         ("remind me about the dentist at 7 p.m.", "19:00", None, "the dentist"),
         ("remind me to stretch at noon", "12:00", None, "stretch"),
@@ -53,10 +54,24 @@ def test_parses_time_phrase(text, at, in_minutes, remainder):
         "remind me tomorrow evening at 6pm to call mum",
         "remind me on friday at 6pm to pay",
         "remind me in 2 days at 6pm to pay",
-        "remind me to look at 1234 at 6pm",
         "in 99999999 hours do x",
         "remind me at 18:00 to call mum at 19:00",
+        # review findings on PR #50
+        "remind me tomorrow at 6pm or 7pm to pay",
+        "remind me tomorrow at 7:30 and at 8:00 to call mum",
+        "remind me at 6:30 to cook dinner this evening",
+        "remind me in the evening at 6:30 to cook",
+        "remind me at 18:00 when the washer is done to empty it",
+        "remind me at 18:00 if the door is still open",
+        "remind me every morning at 7am to take pills",
+        "remind me daily at 7am to take pills",
+        "remind me to set the oven timer to 18:00",
+        "remind me at 2026 new year party to buy champagne",
+        "remind me tomorrow at 18:00 to call mum",  # no clock (now=None below)
     ],
 )
 def test_no_time_is_none(text):
-    assert parse_deferred_time(text, NOW) is None
+    now = NOW
+    if "tomorrow at 18:00 to call mum" in text:
+        now = None
+    assert parse_deferred_time(text, now) is None

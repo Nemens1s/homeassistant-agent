@@ -194,16 +194,34 @@ async def test_reminder_becomes_a_synthetic_schedule_call():
 
 
 @pytest.mark.asyncio
-async def test_reminder_rule_off_without_clock_or_when_clock_unreadable():
+async def test_reminder_rule_off_without_clock_entity():
     async def handler(request):
         return AIMessage("model")
 
-    tools = TOOLS | {"schedule_at_time"}
     message = [HumanMessage("remind me at 18:00 to call mum")]
     off = PreFetchMiddleware(rest=_ClockRest())
-    assert (await off.awrap_model_call(_request(message, tools=tools), handler)).content == "model"
+    resp = await off.awrap_model_call(_request(message, tools=TOOLS | {"schedule_at_time"}), handler)
+    assert resp.content == "model"
+
+
+@pytest.mark.asyncio
+async def test_tomorrow_reminder_goes_to_the_model_when_clock_unreadable():
+    async def handler(request):
+        return AIMessage("model")
+
+    message = [HumanMessage("remind me tomorrow at 18:00 to call mum")]
     down = PreFetchMiddleware(rest=_ClockRest(clock=None), clock_entity="sensor.clock")
-    assert (await down.awrap_model_call(_request(message, tools=tools), handler)).content == "model"
+    resp = await down.awrap_model_call(_request(message, tools=TOOLS | {"schedule_at_time"}), handler)
+    assert resp.content == "model"
+
+
+@pytest.mark.asyncio
+async def test_clock_is_read_only_for_tomorrow():
+    rest = _ClockRest()
+    mw = PreFetchMiddleware(rest=rest, clock_entity="sensor.clock")
+    got = await mw.decide("remind me at 18:00 to call mum", TOOLS | {"schedule_at_time"})
+    assert got.args["at"] == "18:00"
+    assert rest.calls == 0
 
 
 @pytest.mark.asyncio

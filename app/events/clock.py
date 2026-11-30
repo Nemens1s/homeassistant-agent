@@ -24,12 +24,12 @@ _HOUR_WORDS = {
     "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12,
 }
 _HOUR = r"(?:\d{1,2}|" + "|".join(_HOUR_WORDS) + r")"
-_DAY_PART = r"(?:in\s+the\s+(?:morning|afternoon|evening)|at\s+night|tonight)"
+DAY_PART_PATTERN = _DAY_PART = r"(?:in\s+the\s+(?:morning|afternoon|evening)|at\s+night|tonight)"
 _AM_PM = r"(?:[ap]\.?\s?m\b\.?)"
 
 # One clock time inside a sentence: every form normalise_clock_time accepts
 # except the bare-digit ones ("1800", "18 00"), which also read as years and
-# room numbers — timegrammar allows those only right after "at".
+# room numbers — timegrammar allows "18 00" only right after "at".
 CLOCK_TIME_PATTERN = (
     r"(?:noon|midday|midnight"
     rf"|(?:(?:half|quarter)\s+(?:past|to)\s+{_HOUR}"
@@ -233,8 +233,13 @@ def normalise_clock_time(text: str | None) -> str | None:
     hour, minute, is_24_hour = spoken
 
     if day_part is not None:
-        if is_24_hour and hour > 12:
-            pass  # "18:00 in the evening" already says it
+        if is_24_hour and (hour > 12 or hour == 0):
+            # "18:00 in the evening" already says it; it must agree.
+            twelve_hour = hour - 12
+            if hour == 0:
+                twelve_hour = 12
+            if _with_day_part(twelve_hour, day_part) != hour:
+                return None
         else:
             hour = _with_day_part(hour, day_part)
             if hour is None:

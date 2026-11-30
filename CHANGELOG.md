@@ -18,8 +18,8 @@ minor/major version set by hand in `pyproject.toml` + `config.yaml`
 - "Remind me at 18:00 to call mum" (also `in 20 minutes`, `tomorrow at
   7:30`) is scheduled without a model call to pick the tool: the pre-fetch
   saves the reminder and the model only confirms it. Anything the time
-  grammar is unsure of (a weekday, two times, "then …") goes to the model
-  as before.
+  grammar is unsure of (a weekday, two times, "then …", "if/when …",
+  "every …") goes to the model as before.
 
 ## 0.5.1
 

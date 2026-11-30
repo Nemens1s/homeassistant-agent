@@ -111,6 +111,7 @@ _ROOM_LIST = re.compile(
 # second step: a sequence ("then", "also") is the model's job.
 _REMIND_ME = re.compile(r"^(please )?remind me\b")
 _SEQUENCE = re.compile(r"\b(then|also|after that)\b")
+_TOMORROW = re.compile(r"\btomorrow\b")
 
 # The synthetic call id is replayed to the model on the phrasing call;
 # 24 hex chars keep it at 33, under OpenAI's 40-char tool_call id limit.
@@ -207,9 +208,9 @@ def _wants_reminder(parsed: _Parsed, available) -> bool:
     )
 
 
-def _reminder_prefetch(parsed: _Parsed, available, now: datetime | None) -> PreFetch | None:
-    if now is None or not _wants_reminder(parsed, available):
-        return None
+def _reminder_prefetch(parsed: _Parsed, now: datetime | None) -> PreFetch | None:
+    """The reminder call, given _wants_reminder passed. `now` is only needed
+    for "tomorrow"; without it those are left to the model."""
     found = parse_deferred_time(parsed.text, now)
     if found is None:
         return None
@@ -261,12 +262,13 @@ def decide_prefetch(text: str, available: set[str] | frozenset[str],
     """The tool to run before the first model call, or None. Pure: the text,
     the enabled tool names, the area registry (None = could not be read),
     the entity_ids known to exist, the request's area name and the HA clock's
-    wall time (None = unreadable: no reminder). First hit wins: reminder,
+    wall time (None = unreadable: no "tomorrow" reminder). First hit wins: reminder,
     literal entity_id, room question, zero-argument keyword tool."""
     parsed = parse(text)
-    reminder = _reminder_prefetch(parsed, available, now)
-    if reminder is not None:
-        return reminder
+    if _wants_reminder(parsed, available):
+        reminder = _reminder_prefetch(parsed, now)
+        if reminder is not None:
+            return reminder
     return _decide(parsed, available, areas, known_entity_ids, request_area)
 
 
@@ -334,7 +336,11 @@ class PreFetchMiddleware(AgentMiddleware):
         only for what the rule that can still fire needs."""
         parsed = parse(text)
         if self._clock_entity and _wants_reminder(parsed, available):
-            reminder = _reminder_prefetch(parsed, available, await self._now())
+            # The clock is read only for "tomorrow"; any other time is
+            # relative to whenever schedule_at_time reads it.
+            reminder = _reminder_prefetch(parsed, None)
+            if reminder is None and _TOMORROW.search(parsed.masked):
+                reminder = _reminder_prefetch(parsed, await self._now())
             if reminder is not None:
                 return reminder
         if not parsed.eligible or len(parsed.candidates) > 1:
