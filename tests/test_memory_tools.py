@@ -167,6 +167,13 @@ async def test_schedule_at_time_at(store):
     assert note.expires_at_local == "2026-10-05 20:00"  # default 120 min grace
 
 
+async def test_schedule_at_time_accepts_loose_time(store):
+    result = await _call(
+        "schedule_at_time", _ctx(store), at="6pm", instruction="Call mum.", no_single_action=True)
+    assert result.data["fire_at"] == "18:00 05-10-2026"
+    assert _pending(store)[0].fire_at_local == "2026-10-05 18:00"
+
+
 async def test_schedule_at_time_in_minutes(store):
     result = await _call(
         "schedule_at_time", _ctx(store), in_minutes=30, instruction="Check the oven.", no_single_action=True)

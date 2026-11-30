@@ -81,7 +81,9 @@ class in `app/config.py`; in the addon container it reads
   `prefetch_enabled`) runs the obvious read tool before the first model call —
   one literal entity_id, a room question, or one zero-argument keyword tool —
   as a synthetic `prefetch-` call (`gosling.path=prefetch`); the model then
-  only phrases the result. Its rules are pinned by `tests/evals/deterministic.yaml`.
+  only phrases the result. One rule is a reminder, not a read: "remind me
+  at 18:00 to …" becomes `schedule_at_time` via
+  `tools/helpers/timegrammar.py` (needs `clock_entity` and max_tier 2). Its rules are pinned by `tests/evals/deterministic.yaml`.
   `RequestContextMiddleware` (request area/speaker line) sits inside FastPath
   and just before CurrentTime, so the classifier never sees it.
 - `i18n/` — the language adapter at the HTTP edge (off by default,

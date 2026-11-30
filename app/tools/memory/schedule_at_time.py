@@ -1,8 +1,14 @@
 from datetime import datetime, timedelta, timezone
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.agent.run_scope import current_scope
-from app.events.clock import FireTimeError, current_local_time, format_clock, resolve_fire_at
+from app.events.clock import (
+    FireTimeError,
+    current_local_time,
+    format_clock,
+    normalise_at,
+    resolve_fire_at,
+)
 from app.tools.base import Tier, ToolDefinition, ToolResult
 from app.tools.helpers.notes import (
     english_instruction,
@@ -15,7 +21,9 @@ from app.tools.registry import register
 
 class Params(BaseModel):
     at: str | None = Field(
-        None, description="Local time 'HH:MM' (next occurrence) or 'HH:MM DD-MM-YYYY'."
+        None,
+        description="Local 24-hour time 'HH:MM' (next occurrence), or 'HH:MM DD-MM-YYYY'. "
+        "'6pm' and '6 in the evening' are also accepted.",
     )
     in_minutes: int | None = Field(
         None, description="Minutes from now, for 'in 20 minutes'. Use instead of 'at'."
@@ -37,6 +45,14 @@ class Params(BaseModel):
         description="Only true when no single action from list_actions fits; you will "
         "then be called back to work it out.",
     )
+
+    @field_validator("at")
+    @classmethod
+    def _normalise_at(cls, value: str | None) -> str | None:
+        # Small models write 6pm / 18.00 / 18:00h; accept them instead of
+        # bouncing an invalid_params back for another full model call.
+        # resolve_fire_at normalises too; this keeps the stored args clean.
+        return normalise_at(value)
 
 
 async def handler(params: Params, ctx) -> ToolResult:

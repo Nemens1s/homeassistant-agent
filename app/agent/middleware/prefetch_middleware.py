@@ -10,6 +10,11 @@ A wrong pre-fetch is acceptable: the model keeps its (subsetted) menu and can
 still call the right tool, so a miss costs one extra tool result in the
 prompt, never a wrong answer. Read answers are never templated.
 
+One rule is not a read: "remind me at 18:00 to call mum" becomes a
+schedule_at_time call with the parsed time and reminder (agent-local state,
+READ tier, never HA). A wrong one would save a wrong reminder, so
+timegrammar refuses anything it is not sure of and the rule then stays out.
+
 Sits inside FastPath (Needle sees the raw message) and outside
 WatchedEntities (the decision sees the text before <home_context>).
 Never fails a request: any error falls through to the model."""
@@ -21,6 +26,7 @@ import logging
 import re
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 
 import httpx
 from langchain.agents.middleware import AgentMiddleware
@@ -35,9 +41,11 @@ from app.agent.middleware.fast_path_middleware import (
 from app.agent.middleware.tool_subset_middleware import latest_human_text
 from app.agent.run_scope import scope_from_running_graph
 from app.degraded.matcher import is_question
+from app.events.clock import parse_clock
 from app.ha.websocket import ws_is_ready
 from app.telemetry import conventions
 from app.tools.helpers.request_context import named_area
+from app.tools.helpers.timegrammar import parse_deferred_time
 
 log = logging.getLogger("prefetch")
 
@@ -99,6 +107,12 @@ _ROOM_LIST = re.compile(
     r"\b(what|which) (rooms|areas)\b|\blist (the |my |all )?(rooms|areas)\b"
     r"|\bhow many (rooms|areas)\b|\ball (rooms|areas)\b")
 
+# D5: a plain reminder. Only "remind me ..." with no entity_id and no
+# second step: a sequence ("then", "also") is the model's job.
+_REMIND_ME = re.compile(r"^(please )?remind me\b")
+_SEQUENCE = re.compile(r"\b(then|also|after that)\b")
+_TOMORROW = re.compile(r"\btomorrow\b")
+
 # The synthetic call id is replayed to the model on the phrasing call;
 # 24 hex chars keep it at 33, under OpenAI's 40-char tool_call id limit.
 _ID_HEX_CHARS = 24
@@ -112,7 +126,7 @@ _LOOKUP_TIMEOUT_S = 2.0
 class PreFetch:
     tool: str
     args: dict
-    rule: str  # entity_id | room | keyword
+    rule: str  # entity_id | room | keyword | reminder
 
 
 @dataclass(frozen=True)
@@ -184,6 +198,31 @@ def _room_prefetch(parsed: _Parsed, hits: set[str], available, areas,
     return None  # "what's in the fridge?" — not a room
 
 
+def _wants_reminder(parsed: _Parsed, available) -> bool:
+    """The cheap half of the reminder rule: no clock read before it passes."""
+    return (
+        "schedule_at_time" in available
+        and not parsed.candidates
+        and bool(_REMIND_ME.match(parsed.masked))
+        and not _SEQUENCE.search(parsed.masked)
+    )
+
+
+def _reminder_prefetch(parsed: _Parsed, now: datetime | None) -> PreFetch | None:
+    """The reminder call, given _wants_reminder passed. `now` is only needed
+    for "tomorrow"; without it those are left to the model."""
+    found = parse_deferred_time(parsed.text, now)
+    if found is None:
+        return None
+    reminder = found.remainder[0].upper() + found.remainder[1:]
+    args = {"instruction": f"Remind the user: {found.remainder}.", "reminder": reminder}
+    if found.at is not None:
+        args["at"] = found.at
+    else:
+        args["in_minutes"] = found.in_minutes
+    return PreFetch("schedule_at_time", args, "reminder")
+
+
 def _decide(parsed: _Parsed, available, areas, known_entity_ids,
             request_area: str | None) -> PreFetch | None:
     if not parsed.eligible or len(parsed.candidates) > 1:
@@ -218,12 +257,19 @@ def _decide(parsed: _Parsed, available, areas, known_entity_ids,
 def decide_prefetch(text: str, available: set[str] | frozenset[str],
                     areas: list[dict] | None = None,
                     known_entity_ids: set[str] | None = None,
-                    request_area: str | None = None) -> PreFetch | None:
+                    request_area: str | None = None,
+                    now: datetime | None = None) -> PreFetch | None:
     """The tool to run before the first model call, or None. Pure: the text,
     the enabled tool names, the area registry (None = could not be read),
-    the entity_ids known to exist and the request's area name. First hit
-    wins: literal entity_id, room question, zero-argument keyword tool."""
-    return _decide(parse(text), available, areas, known_entity_ids, request_area)
+    the entity_ids known to exist, the request's area name and the HA clock's
+    wall time (None = unreadable: no "tomorrow" reminder). First hit wins: reminder,
+    literal entity_id, room question, zero-argument keyword tool."""
+    parsed = parse(text)
+    if _wants_reminder(parsed, available):
+        reminder = _reminder_prefetch(parsed, now)
+        if reminder is not None:
+            return reminder
+    return _decide(parsed, available, areas, known_entity_ids, request_area)
 
 
 def synthetic_read_call(prefetch: PreFetch) -> AIMessage:
@@ -241,11 +287,24 @@ def _is_not_found(exc: Exception) -> bool:
 
 
 class PreFetchMiddleware(AgentMiddleware):
-    def __init__(self, rest=None, ws=None, lookup_timeout_s: float = _LOOKUP_TIMEOUT_S):
+    def __init__(self, rest=None, ws=None, lookup_timeout_s: float = _LOOKUP_TIMEOUT_S,
+                 clock_entity: str | None = None):
         super().__init__()
         self._rest = rest
         self._ws = ws
         self._timeout_s = lookup_timeout_s
+        # None = no reminder rule (time notes off, or no ACTION tier to fire them).
+        self._clock_entity = clock_entity
+
+    async def _now(self) -> datetime | None:
+        if self._rest is None or not self._clock_entity:
+            return None
+        try:
+            state = await asyncio.wait_for(self._rest.get_state(self._clock_entity), self._timeout_s)
+        except Exception:
+            log.debug("prefetch: clock %s unreadable", self._clock_entity)
+            return None
+        return parse_clock(state.get("state"))
 
     async def _known(self, entity_id: str) -> set[str] | None:
         """{entity_id} when HA has it, an empty set when HA says it does not,
@@ -276,6 +335,14 @@ class PreFetchMiddleware(AgentMiddleware):
         """The decision, with HA asked only after the cheap gates passed and
         only for what the rule that can still fire needs."""
         parsed = parse(text)
+        if self._clock_entity and _wants_reminder(parsed, available):
+            # The clock is read only for "tomorrow"; any other time is
+            # relative to whenever schedule_at_time reads it.
+            reminder = _reminder_prefetch(parsed, None)
+            if reminder is None and _TOMORROW.search(parsed.masked):
+                reminder = _reminder_prefetch(parsed, await self._now())
+            if reminder is not None:
+                return reminder
         if not parsed.eligible or len(parsed.candidates) > 1:
             return None
         known = None
