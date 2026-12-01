@@ -63,9 +63,9 @@ language-layer tuning, `telemetry_enabled`, the `telemetry_retention_days`/
 `thread_retention_days`/`audit_retention_days` pruning windows, and the `memory_note_*`/
 `time_note_grace_minutes` note-scheduling knobs) stays in the add-on schema
 with a code default and is hidden from the Configuration tab until you add
-it yourself. `checkpoint_db_path`, `telemetry_db_path`, and `glossary_path`
-are no longer configurable at all — the add-on fixes them to `/data` and
-`/config/gosling` paths via environment variables in `run.sh`. `disabled_tools`
+it yourself. `checkpoint_db_path` and `telemetry_db_path` are no longer
+configurable at all — the add-on fixes them to `/data` paths via
+environment variables in `run.sh`. `disabled_tools`
 (a list of tool names) switches specific tools off regardless of tier or
 whether a matching entity exists in this home. `skills_enabled` (hidden,
 default `false`) turns on user-supplied troubleshooting playbooks — see

@@ -6,6 +6,15 @@ produces: the next patch by default (the bump workflow sets it), or a
 minor/major version set by hand in `pyproject.toml` + `config.yaml`
 (the workflow then leaves it alone).
 
+## 0.5.4
+
+### Changed
+
+- The language layer's name glossary is now built from Home Assistant's area
+  and entity registries (names and aliases, edited in the HA UI) and refreshes
+  every 5 minutes; the hand-written `glossary.yaml` and the `glossary_path`
+  setting are gone.
+
 ## 0.5.3
 
 ### Changed

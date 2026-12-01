@@ -380,3 +380,38 @@ def test_unresolved_auto_provider_hot_swaps_agent_on_recovery(monkeypatch):
         client.portal.call(state.llm_health.mark_up)
         assert reresolve_calls == [1]
         assert state.agent is swapped_agent
+
+
+async def test_glossary_refresh_task_swaps_the_glossary(monkeypatch):
+    import asyncio
+
+    import app.main as main
+    from app.i18n.glossary import Glossary
+
+    built = [None, Glossary([]), Glossary([])]
+    calls = []
+
+    async def fake_load(ws, rest, languages):
+        calls.append(languages)
+        return built[len(calls) - 1] if len(calls) <= len(built) else built[-1]
+
+    class Adapter:
+        enabled = True
+        glossary = None
+
+        def set_glossary(self, glossary):
+            self.glossary = glossary
+
+    monkeypatch.setattr(main, "load_glossary", fake_load)
+    monkeypatch.setattr(main, "_GLOSSARY_RETRY_SECONDS", 0)
+    monkeypatch.setattr(main, "_GLOSSARY_REFRESH_SECONDS", 0)
+    adapter = Adapter()
+    task = asyncio.create_task(main._refresh_glossary_forever(adapter, None, None, ["en"]))
+    for _ in range(20):
+        await asyncio.sleep(0)
+        if len(calls) >= 3:
+            break
+    task.cancel()
+    # First read failed (HA down) and kept nothing; later reads swapped in.
+    assert len(calls) >= 3
+    assert adapter.glossary is built[2]

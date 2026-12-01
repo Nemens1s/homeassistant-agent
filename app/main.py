@@ -38,6 +38,7 @@ from app.ha.rest import RestClient
 from app.ha.websocket import WebSocketClient
 from app.health import DOWN, UNKNOWN, ServiceHealth
 from app.i18n import build_language_adapter
+from app.i18n.glossary_source import load_glossary
 from app.i18n.store import LangOverlay
 from app.memory.store import NoteStore
 from app.needle.factory import build_fast_path_backend
@@ -58,6 +59,32 @@ _APP_LOGGERS = ("agent", "fast_path")
 
 # How often tool availability probes re-run (see registry.refresh_enabled).
 _TOOLS_REFRESH_SECONDS = 300
+# The glossary follows registry edits on the same cadence; until the first
+# successful read (HA down at boot) it retries sooner.
+_GLOSSARY_REFRESH_SECONDS = 300
+_GLOSSARY_RETRY_SECONDS = 15
+
+
+async def _refresh_glossary_forever(language, ws, rest, languages) -> None:
+    """Rebuild the language layer's glossary from the HA registries, now and
+    then periodically. A failed read keeps the current glossary (fail open)."""
+    filled = False
+    while True:
+        try:
+            glossary = await load_glossary(ws, rest, languages)
+            if glossary is not None:
+                language.set_glossary(glossary)
+                if not filled:
+                    log.info("lang: glossary built from HA registries — %d entries",
+                             len(glossary))
+                filled = True
+        except Exception:
+            log.warning("lang: glossary refresh failed; keeping the current one",
+                        exc_info=True)
+        if filled:
+            await asyncio.sleep(_GLOSSARY_REFRESH_SECONDS)
+        else:
+            await asyncio.sleep(_GLOSSARY_RETRY_SECONDS)
 
 
 def _configure_app_logging() -> None:
@@ -149,6 +176,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         health_client = None
         tools_refresh = None
+        glossary_refresh = None
         llm_health = None
         fp_health = None
         try:
@@ -254,6 +282,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                         exc_info=True)
 
                 tools_refresh = asyncio.create_task(_refresh_tools_forever())
+                if language.enabled:
+                    glossary_refresh = asyncio.create_task(
+                        _refresh_glossary_forever(language, ws, rest, run_cfg.languages))
                 llm_health.on_recovery(_on_llm_recovered)
                 llm_health.start()
                 if fp_health is not None:
@@ -290,6 +321,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             if tools_refresh is not None:
                 tools_refresh.cancel()
+            if glossary_refresh is not None:
+                glossary_refresh.cancel()
             if llm_health is not None:
                 await llm_health.stop()
             if fp_health is not None:

@@ -3,19 +3,14 @@
 Translation models mangle proper nouns,
 so every known name is swapped for a placeholder before translation and put
 back afterwards — as the English canonical form on the way in, as the first
-native form on the way out.
+native form on the way out. The names come from HA's area and entity
+registries (see glossary_source.py).
 """
 
 from __future__ import annotations
 
-import logging
 import re
 from dataclasses import dataclass, field
-from pathlib import Path
-
-import yaml
-
-log = logging.getLogger("agent.i18n")
 
 # NLLB's sentencepiece vocabulary has no ⟦ or ⟧ — they become <unk> and the
 # placeholder is destroyed at tokenization. Brackets survive.
@@ -58,39 +53,6 @@ class Protected:
 class Glossary:
     def __init__(self, entries: list[GlossaryEntry]) -> None:
         self._entries = entries
-
-    @classmethod
-    def load(cls, path: str | Path) -> "Glossary":
-        """Load a glossary file. A missing or broken file yields an empty one."""
-        p = Path(path)
-        if not p.exists():
-            log.info("glossary: does not exist")
-            return cls([])
-        try:
-            raw = yaml.safe_load(p.read_text(encoding="utf-8")) or []
-        except Exception:
-            log.warning("glossary: could not parse %s — continuing without it", p, exc_info=True)
-            return cls([])
-
-        log.info("glossary: found")
-        entries = []
-        for item in raw:
-            if not isinstance(item, dict):
-                continue
-            english = item.get("en")
-            if not english:
-                continue
-            entry_id = item.get("id") or english
-            forms: dict[str, list[str]] = {"en": [english]}
-            for key, value in item.items():
-                if key in ("id", "en"):
-                    continue
-                if isinstance(value, str):
-                    forms[key] = [value]
-                elif isinstance(value, list):
-                    forms[key] = [v for v in value if isinstance(v, str)]
-            entries.append(GlossaryEntry(id=entry_id, en=english, forms=forms))
-        return cls(entries)
 
     def __len__(self) -> int:
         return len(self._entries)

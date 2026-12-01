@@ -51,10 +51,9 @@ this path.
    `audit_retention_days` (action audit rows, default 365 days, 0 keeps all), and the note-scheduling knobs
    (`memory_note_default_ttl_hours`, `memory_note_max_ttl_hours`,
    `time_note_grace_minutes`) — has a code default and stays hidden from the
-   Configuration tab until you add it explicitly. `checkpoint_db_path`,
-   `telemetry_db_path`, and `glossary_path` are no longer options at all;
-   `run.sh` fixes them via `CHECKPOINT_DB_PATH`/`TELEMETRY_DB_PATH`/
-   `GLOSSARY_PATH` environment variables.
+   Configuration tab until you add it explicitly. `checkpoint_db_path` and
+   `telemetry_db_path` are no longer options at all; `run.sh` fixes them via
+   `CHECKPOINT_DB_PATH`/`TELEMETRY_DB_PATH` environment variables.
 
    Thinking is off by default (`llm_thinking: false`): the app sends
    `enable_thinking: false` to llama-server's Jinja chat template (`--jinja`

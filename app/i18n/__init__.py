@@ -27,15 +27,12 @@ __all__ = [
 def build_language_adapter(settings):
     """Build the adapter for *settings*; a no-op one when the layer is off.
 
-    Startup never fails here: an unreachable lang-mt or a missing glossary is
-    a warning, and every request then fails open.
+    Startup never fails here: an unreachable lang-mt is a warning, and every
+    request then fails open. The glossary starts empty; the app fills it from
+    the HA registries once they can be read (see glossary_source.py).
     """
     if not settings.language_layer_enabled:
         return NoopLanguageAdapter()
-
-    glossary = Glossary.load(settings.glossary_path)
-    if len(glossary) == 0:
-        log.warning("lang: no glossary entries loaded from %s", settings.glossary_path)
 
     if len(settings.languages) < 2:
         log.warning(
@@ -44,12 +41,12 @@ def build_language_adapter(settings):
 
     client = LangMTClient(settings.lang_mt_url, timeout_s=settings.lang_mt_timeout_s)
     log.info(
-        "lang: layer enabled — mt=%s languages=%s glossary=%d entries",
-        settings.lang_mt_url, settings.languages, len(glossary),
+        "lang: layer enabled — mt=%s languages=%s",
+        settings.lang_mt_url, settings.languages,
     )
     return LanguageAdapter(
         client=client,
-        glossary=glossary,
+        glossary=Glossary([]),
         languages=settings.languages,
         default_language=settings.default_language,
         min_confidence=settings.min_confidence,

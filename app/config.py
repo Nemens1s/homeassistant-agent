@@ -117,7 +117,6 @@ class Settings(BaseSettings):
     default_language: str = "en"
     min_confidence: float = 0.5   # below this, fall back to the thread prior
     lang_mt_timeout_s: float = 3.0
-    glossary_path: str = "/config/gosling/glossary.yaml"
 
     # Telemetry (local SQLite). Set telemetry_enabled=False to opt out.
     # telemetry_db_path: local SQLite file; empty = telemetry disabled.

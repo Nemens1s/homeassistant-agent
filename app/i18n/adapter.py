@@ -100,6 +100,15 @@ class LanguageAdapter:
         self._min_confidence = min_confidence
         self._priors: OrderedDict[str, str] = OrderedDict()
 
+    @property
+    def glossary(self) -> Glossary:
+        return self._glossary
+
+    def set_glossary(self, glossary: Glossary) -> None:
+        """Swap in a rebuilt glossary. One assignment, so a request in flight
+        keeps whichever glossary it read first."""
+        self._glossary = glossary
+
     def _remember_prior(self, thread_id: str, language: str) -> None:
         self._priors[thread_id] = language
         self._priors.move_to_end(thread_id)

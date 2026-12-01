@@ -12,7 +12,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from app.config import Settings
 from app.i18n.adapter import LanguageAdapter
 from app.i18n.client import LangMTError
-from app.i18n.glossary import Glossary
+from app.i18n.glossary import Glossary, GlossaryEntry
 from app.main import create_app
 from app.telemetry import conventions as C
 
@@ -46,13 +46,9 @@ def _tracer(exporter):
 
 
 def _adapter(mt, tmp_path, tracer):
-    glossary_file = tmp_path / "glossary.yaml"
-    glossary_file.write_text(
-        "- id: living_room\n  en: living room\n  de: [Wohnzimmer, Wohnzimmers]\n", encoding="utf-8"
-    )
     return LanguageAdapter(
         client=mt,
-        glossary=Glossary.load(glossary_file),
+        glossary=Glossary([GlossaryEntry(id="living_room", en="living room", forms={"en": ["living room"], "de": ["Wohnzimmer", "Wohnzimmers"]})]),
         languages=["en", "de", "fr"],
         default_language="en",
         min_confidence=0.5,
