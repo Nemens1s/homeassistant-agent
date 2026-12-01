@@ -85,7 +85,7 @@ async def test_prune_threads_deletes_only_threads_idle_past_the_cutoff(tmp_path)
         await _turn(graph, "idle")
         await _turn(graph, "busy")
         overlay = LangOverlay(path)
-        overlay.record("idle", "et", "tere", "hello", "hi", "tere")
+        overlay.record("idle", "fr", "bonjour", "hello", "hi", "bonjour")
         activity = ThreadActivity(path)
 
         # First sighting: both threads count as active from NOW.

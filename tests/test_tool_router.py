@@ -27,7 +27,7 @@ def test_core_tools_always_present():
 
 
 def test_battery_keyword_exposes_battery_tool():
-    selected = select_tool_names(ALL_TOOLS, "What is Sofija's phone battery?")
+    selected = select_tool_names(ALL_TOOLS, "What is Bob's phone battery?")
     assert "get_battery_status" in selected
 
 

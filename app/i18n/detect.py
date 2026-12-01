@@ -12,9 +12,14 @@ import logging
 
 log = logging.getLogger("agent.i18n")
 
-# Detectors are unreliable on one- or two-word texts ("ok", "свет"); those go
-# straight to the prior.
+# Detectors are unreliable on one- or two-word texts; those go
+# to lang-mt with the prior as a hint.
 MIN_WORDS = 3
+
+# lingua's confidence values add up to 1 over the configured languages, so a
+# bare "top language wins" is meaningless with two of them. Below this the
+# adapter asks lang-mt instead.
+LOCAL_MIN_CONFIDENCE = 0.9
 
 
 class LinguaDetector:

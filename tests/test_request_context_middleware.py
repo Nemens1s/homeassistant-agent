@@ -10,8 +10,8 @@ from app.agent.middleware.request_context_middleware import (
 from app.agent.run_scope import RequestFacts, RunScope
 
 _AREA = RequestFacts(area_id="living_room", area_name="Living Room")
-_PERSON = RequestFacts(person_name="Ilja", person_entity_id="person.ilja")
-_BOTH = RequestFacts("living_room", "Living Room", "Ilja", "person.ilja")
+_PERSON = RequestFacts(person_name="Alice", person_entity_id="person.alice")
+_BOTH = RequestFacts("living_room", "Living Room", "Alice", "person.alice")
 
 
 def _model_request(messages):
@@ -24,7 +24,7 @@ def _model_request(messages):
 def test_line_area_and_person():
     assert request_context_line(_BOTH) == (
         'Request context: the request came from a device in area "Living Room" '
-        "(area_id: living_room); speaker: Ilja (person.ilja). "
+        "(area_id: living_room); speaker: Alice (person.alice). "
         "If the user names a room, use that room instead."
     )
 
@@ -37,7 +37,7 @@ def test_line_area_only():
 
 
 def test_line_person_only():
-    assert request_context_line(_PERSON) == "Request context: speaker: Ilja (person.ilja)."
+    assert request_context_line(_PERSON) == "Request context: speaker: Alice (person.alice)."
 
 
 def test_line_empty_is_none():

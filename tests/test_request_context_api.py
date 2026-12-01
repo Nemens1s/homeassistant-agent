@@ -14,7 +14,7 @@ from app.config import Settings
 from app.main import create_app
 from app.telemetry import conventions as C
 
-_FACTS = RequestFacts("bedroom", "Bedroom", "Ilja", "person.ilja")
+_FACTS = RequestFacts("bedroom", "Bedroom", "Alice", "person.alice")
 _CONTEXT = {"device_id": "d1", "satellite_id": "assist_satellite.living_room", "user_id": "u1"}
 
 
@@ -86,7 +86,7 @@ def test_context_facts_reach_configurable(monkeypatch):
           monkeypatch, _fake_resolver(calls))
     configurable = agent.configs[0]["configurable"]
     assert configurable[AREA_ID_KEY] == "bedroom"
-    assert configurable[PERSON_ENTITY_KEY] == "person.ilja"
+    assert configurable[PERSON_ENTITY_KEY] == "person.alice"
     assert calls == [("d1", "u1")]
 
 
@@ -141,7 +141,7 @@ def test_root_span_records_context(monkeypatch, reset_otel_provider):
     assert root.attributes[C.GOSLING_DEVICE_ID] == "d1"
     assert root.attributes[C.GOSLING_SATELLITE_ID] == "assist_satellite.living_room"
     assert root.attributes[C.GOSLING_CONTEXT_AREA] == "bedroom"
-    assert root.attributes[C.GOSLING_CONTEXT_PERSON] == "person.ilja"
+    assert root.attributes[C.GOSLING_CONTEXT_PERSON] == "person.alice"
 
 
 def test_frontend_sends_ui_channel():

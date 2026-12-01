@@ -188,7 +188,7 @@ async def test_two_identical_actions_both_run(store):
 async def test_task_without_action_or_reminder_uses_llm(store):
     rest = FakeRest()
     direct = _add(store, action=STOP)
-    agent_task = _add(store, instruction="Turn on the lights where I am.", language="ru")
+    agent_task = _add(store, instruction="Turn on the lights where I am.", language="de")
     acted = [
         HumanMessage("[EVENT] this run"),
         ToolMessage(content='{"status":"ok"}', tool_call_id="c1", name="trigger_action"),
@@ -202,7 +202,7 @@ async def test_task_without_action_or_reminder_uses_llm(store):
     assert f"#{direct.id}" not in message
     configurable = call["config"]["configurable"]
     assert configurable["thread_id"] == EVENTS_THREAD_ID
-    assert configurable[LANGUAGE_KEY] == "ru"
+    assert configurable[LANGUAGE_KEY] == "de"
     assert configurable[SUPPRESS_NOTIFY_KEY] is False
     assert call["context"] == {"fast_path": False}
     assert _outcome(store, agent_task.id) == ("agent", "trigger_action ✓")

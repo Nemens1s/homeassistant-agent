@@ -9,7 +9,7 @@ import json
 import logging
 from pathlib import Path
 
-from pydantic import AliasChoices, Field, field_validator
+from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 OPTIONS_FILE = Path("/data/options.json")
@@ -166,9 +166,27 @@ class Settings(BaseSettings):
     # Person exclusions: person entities whose friendly_name contains any of these
     # substrings (case-insensitive) are hidden from get_person_locations output.
     person_name_exclude: list[str] = []
-    # Speaker languages: list of {person: "person.ilja", language: "ru"}. The
-    # language layer uses it as the first prior when detection is unsure.
+    # Speaker languages: list of {person: "<person entity_id>", language: "<code from languages>"}. The
+    # language layer uses it as the prior for a new thread when detection is
+    # unsure. Entries are normalised to lowercase; a language outside
+    # `languages` is dropped with a warning (lang-mt would refuse it).
     person_language_map: list[dict[str, str]] = []
+
+    @model_validator(mode="after")
+    def _normalise_person_language_map(self):
+        cleaned = []
+        for entry in self.person_language_map:
+            person = entry.get("person", "").strip().lower()
+            language = entry.get("language", "").strip().lower()
+            if not person or language not in self.languages:
+                logging.getLogger("config").warning(
+                    "person_language_map: ignoring %r (language must be one of %s)",
+                    entry, self.languages,
+                )
+                continue
+            cleaned.append({"person": person, "language": language})
+        self.person_language_map = cleaned
+        return self
 
     @property
     def person_name_lookup(self) -> dict[str, str]:

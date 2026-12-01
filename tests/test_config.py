@@ -241,14 +241,26 @@ def test_languages_default_matches_addon_default():
 def test_person_language_map_loads_from_options_json(tmp_path, monkeypatch):
     options = tmp_path / "options.json"
     options.write_text(json.dumps({
-        "person_language_map": [{"person": "person.ilja", "language": "ru"}],
+        "languages": ["en", "de"],
+        "person_language_map": [{"person": "person.alice", "language": "de"}],
     }))
     monkeypatch.setattr("app.config.OPTIONS_FILE", options)
     s = load_settings()
-    assert s.person_language_lookup == {"person.ilja": "ru"}
+    assert s.person_language_lookup == {"person.alice": "de"}
 
 
 def test_person_language_map_is_in_the_addon_schema():
     cfg = yaml.safe_load(Path("config.yaml").read_text())
     assert cfg["options"]["person_language_map"] == []
     assert cfg["schema"]["person_language_map"] == [{"person": "str", "language": "str"}]
+
+
+def test_person_language_map_is_normalised_and_checked():
+    from app.config import Settings
+
+    s = Settings(languages=["en", "de"], person_language_map=[
+        {"person": " Person.Alice ", "language": "DE"},
+        {"person": "person.bob", "language": "it"},
+    ])
+
+    assert s.person_language_lookup == {"person.alice": "de"}

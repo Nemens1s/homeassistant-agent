@@ -77,10 +77,10 @@ async def test_stream_events_merges_extra_configurable():
             yield  # makes this an async generator
 
     async for _event in stream_events(
-        Agent(), "hi", "t1", 5, extra_configurable={"gosling_language": "ru"}
+        Agent(), "hi", "t1", 5, extra_configurable={"gosling_language": "de"}
     ):
         pass
-    assert seen["config"]["configurable"] == {"thread_id": "t1", "gosling_language": "ru"}
+    assert seen["config"]["configurable"] == {"thread_id": "t1", "gosling_language": "de"}
 
 
 async def test_outage_yields_llm_unavailable_instead_of_raising():

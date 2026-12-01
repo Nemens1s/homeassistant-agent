@@ -8,11 +8,11 @@ def _settings(name_map=None):
 
 def test_alias_legend_groups_aliases_by_canonical():
     s = _settings([
-        {"ha_name": "megakrasotka2002", "name": "Sofija"},
-        {"ha_name": "Sonja", "name": "Sofija"},
-        {"ha_name": "Sonya", "name": "Sofija"},
+        {"ha_name": "megakrasotka2002", "name": "Bob"},
+        {"ha_name": "Sonja", "name": "Bob"},
+        {"ha_name": "Sonya", "name": "Bob"},
     ])
-    assert alias_legend(s) == {"Sofija": ["Sonja", "Sonya", "megakrasotka2002"]}
+    assert alias_legend(s) == {"Bob": ["Sonja", "Sonya", "megakrasotka2002"]}
 
 
 def test_alias_legend_empty_when_no_map():
@@ -20,23 +20,23 @@ def test_alias_legend_empty_when_no_map():
 
 
 def test_alias_legend_omits_canonical_with_single_name():
-    s = _settings([{"ha_name": "ilniko", "name": "Ilja"}])
+    s = _settings([{"ha_name": "ilniko", "name": "Alice"}])
     assert alias_legend(s) == {}
 
 
 def test_resolve_name_returns_canonical_and_other_aliases():
     s = _settings([
-        {"ha_name": "megakrasotka2002", "name": "Sofija"},
-        {"ha_name": "Sonja", "name": "Sofija"},
-        {"ha_name": "Sonya", "name": "Sofija"},
+        {"ha_name": "megakrasotka2002", "name": "Bob"},
+        {"ha_name": "Sonja", "name": "Bob"},
+        {"ha_name": "Sonya", "name": "Bob"},
     ])
     canonical, aliases = resolve_name("megakrasotka2002", s)
-    assert canonical == "Sofija"
+    assert canonical == "Bob"
     assert set(aliases) == {"Sonja", "Sonya"}
 
 
 def test_resolve_name_unknown_passes_through_with_no_aliases():
-    s = _settings([{"ha_name": "ilniko", "name": "Ilja"}])
+    s = _settings([{"ha_name": "ilniko", "name": "Alice"}])
     canonical, aliases = resolve_name("Guest", s)
     assert canonical == "Guest"
     assert aliases == []

@@ -92,8 +92,11 @@ class in `app/config.py`; in the addon container it reads
   the `lang-mt` service; `glossary.py` masks entity names as `[E1]`
   placeholders. `detect.py` (lingua, limited to `settings.languages`) runs
   first: confident English skips lang-mt, a confident other language is sent
-  with an explicit `src`, short or unsure text uses the prior (speaker via
-  `person_language_map`, then thread, then default). The agent core — graph, prompts, tools, checkpointed messages —
+  with an explicit `src` (placeholders are stripped before detecting; local
+  confidence must be ≥ 0.9). Short or unsure text goes to lang-mt with a
+  prior hint — thread's last language, else the speaker's via
+  `person_language_map` — and lang-mt's own unsure result falls back to that
+  prior, else `default_language`. The agent core — graph, prompts, tools, checkpointed messages —
   never sees non-English text, and every lang-mt failure fails open (the user
   gets an English answer). `store.py` keeps a `lang_overlay` table in the
   checkpoint DB so `/api/history` can show native text after a reload. Spec:

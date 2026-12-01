@@ -15,8 +15,8 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 
 from app.i18n.client import LangMTClient, LangMTError
-from app.i18n.detect import MIN_WORDS
-from app.i18n.glossary import Glossary
+from app.i18n.detect import LOCAL_MIN_CONFIDENCE, MIN_WORDS
+from app.i18n.glossary import PLACEHOLDER_RE, Glossary
 from app.telemetry import conventions as C
 
 log = logging.getLogger("agent.i18n")
@@ -40,7 +40,7 @@ class Inbound:
     confidence: float
     original_text: str
     translated: bool
-    # local | detector | person_prior | thread_prior | default
+    # local | detector | thread_prior | person_prior | default
     source: str = "detector"
     glossary_hits: list[str] = field(default_factory=list)
     error: str | None = None
@@ -132,35 +132,46 @@ class LanguageAdapter:
 
     def _detect_local(self, text: str) -> tuple[str, float] | None:
         """A confident local detection, or None (no detector, short text,
-        low confidence, a language outside the list, or a detector error)."""
+        low confidence, a language outside the list, or a detector error).
+
+        *text* is the glossary-protected text; the ``[E1]`` placeholders are
+        removed first, so entity names neither count as words nor pull the
+        guess towards a Latin-script language.
+        """
         if self._detector is None:
             return None
-        if len(text.split()) < MIN_WORDS:
+        words = PLACEHOLDER_RE.sub(" ", text).split()
+        if len(words) < MIN_WORDS:
             return None
         try:
-            detection = self._detector.detect(text)
+            detection = self._detector.detect(" ".join(words))
         except Exception:
             log.warning("lang: local detection failed", exc_info=True)
             return None
         if detection is None:
             return None
         language, confidence = detection
-        if language not in self._languages or confidence < self._min_confidence:
+        if language not in self._languages:
+            return None
+        # Not min_confidence: that is lang-mt's scale. The local scores add
+        # up to 1 over the configured languages, so with two of them the top
+        # one is always at least 0.5.
+        if confidence < LOCAL_MIN_CONFIDENCE:
             return None
         return language, confidence
 
     def _prior(self, thread_id: str, person_entity_id: str | None) -> tuple[str | None, str]:
         """The language we believe in without detection, and where it came
-        from: the speaker's language, then the thread's last one."""
+        from: the thread's last language (what this conversation is actually
+        in), then the speaker's configured language for a new thread."""
         thread_prior = self._priors.get(thread_id)
         if thread_prior is not None:
             self._priors.move_to_end(thread_id)
+            return thread_prior, "thread_prior"
         if person_entity_id is not None:
             person_prior = self._person_languages.get(person_entity_id)
             if person_prior is not None:
                 return person_prior, "person_prior"
-        if thread_prior is not None:
-            return thread_prior, "thread_prior"
         return None, "default"
 
     async def _inbound(self, text: str, thread_id: str, person_entity_id: str | None) -> Inbound:
@@ -173,11 +184,9 @@ class LanguageAdapter:
             return await self._inbound_known(
                 text, thread_id, protected, language, confidence, "local")
 
-        if prior is not None and len(text.split()) < MIN_WORDS:
-            # Too short for any detector, ours or lang-mt's: trust the prior.
-            return await self._inbound_known(
-                text, thread_id, protected, prior, 0.0, prior_source)
-
+        # Short or unsure text goes to lang-mt with the prior as a hint: a
+        # confident detection there still overrides it (a short English reply
+        # in a non-English thread stays English), an unsure one falls back to it.
         try:
             result = await self._client.translate(
                 protected.text,

@@ -4,7 +4,7 @@ Aliases live in Settings.person_name_map today (list of {ha_name, name}); an
 HA-sourced map would slot in behind these two functions without touching
 callers. Multiple ha_names pointing at the same canonical name are treated as
 aliases of each other — the agent uses them to connect a query like "sonja's
-battery" to the canonical person "Sofija".
+battery" to the canonical person "Bob".
 """
 
 from __future__ import annotations

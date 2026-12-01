@@ -35,9 +35,9 @@ def _time_note(store, fire_at, grace_minutes=120):
         fire_at_local=fire_at,
         expires_at_local=fire_at + timedelta(minutes=grace_minutes),
         instruction="Call mum.",
-        instruction_original="Позвони маме.",
+        instruction_original="Ruf Mama an.",
         kind="reminder",
-        language="ru",
+        language="de",
         tags=[],
         now=NOW,
         source_thread_id="t1",
@@ -121,8 +121,8 @@ def test_round_trip_fields(store):
     assert note.id == note_id
     assert note.trigger_kind == "time"
     assert note.fire_at_local == "2026-10-05 18:00"
-    assert note.instruction_original == "Позвони маме."
-    assert note.language == "ru"
+    assert note.instruction_original == "Ruf Mama an."
+    assert note.language == "de"
     assert note.tags == []
     assert note.to_dict()["kind"] == "reminder"
 

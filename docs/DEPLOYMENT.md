@@ -35,7 +35,7 @@ this path.
    | `event_confirmations_enabled` | `true` | Send a confirmation when a fired note acts |
    | `person_name_map` | `[]` | Rename people for the agent |
    | `language_layer_enabled` | `false` | Accept non-English messages via lang-mt |
-   | `languages` | `[en]` | Languages detection may choose between; add `et`/`ru` etc. to enable them. This is the only place a language is added |
+   | `languages` | `[en]` | Languages detection may choose between; add `de`, `fr` etc. to enable them. This is the only place a language is added |
 
    The base system prompt is code-owned; `extra_instructions` is appended after it
    under a "HOUSEHOLD INSTRUCTIONS" heading. The full assembled prompt is viewable

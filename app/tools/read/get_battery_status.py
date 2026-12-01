@@ -71,7 +71,7 @@ async def _has_battery(ctx) -> bool:
 register(
     ToolDefinition(
         name="get_battery_status",
-        description="Get battery level for all battery-powered devices. Use for ANY battery question: 'what is Sofija's phone battery?', 'which batteries are low?', 'battery status'. Already returns every device (phones, remotes, sensors) — no need to look anything up first.",
+        description="Get battery level for all battery-powered devices. Use for ANY battery question: 'what is Bob's phone battery?', 'which batteries are low?', 'battery status'. Already returns every device (phones, remotes, sensors) — no need to look anything up first.",
         params_model=Params,
         tier=Tier.READ,
         handler=handler,
