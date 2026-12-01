@@ -5,21 +5,21 @@ from app.tools import registry
 from app.tools.context import ToolContext
 
 STATES = [
-    {"entity_id": "person.ilja", "state": "home",
-     "attributes": {"friendly_name": "Ilja"}},
-    {"entity_id": "person.sofija", "state": "not_home",
-     "attributes": {"friendly_name": "Sofija"}},
+    {"entity_id": "person.alice", "state": "home",
+     "attributes": {"friendly_name": "Alice"}},
+    {"entity_id": "person.bob", "state": "not_home",
+     "attributes": {"friendly_name": "Bob"}},
     {"entity_id": "light.kitchen", "state": "on",
      "attributes": {"friendly_name": "Kitchen Light"}},
 ]
 
 STATES_WITH_ACCOUNT_NAMES = [
-    {"entity_id": "person.ilja", "state": "home",
+    {"entity_id": "person.alice", "state": "home",
      "attributes": {"friendly_name": "ilniko"}},
-    {"entity_id": "person.sofija", "state": "not_home",
+    {"entity_id": "person.bob", "state": "not_home",
      "attributes": {"friendly_name": "megakrasotka2002"}},
     {"entity_id": "person.ipad", "state": "home",
-     "attributes": {"friendly_name": "Ilja's iPad"}},
+     "attributes": {"friendly_name": "Alice's iPad"}},
 ]
 
 
@@ -56,24 +56,24 @@ async def test_returns_only_person_entities():
     result = await _defn().handler(_defn().params_model(), _ctx())
     assert result.status == "ok"
     ids = [r["entity_id"] for r in result.data["rows"]]
-    assert "person.ilja" in ids
-    assert "person.sofija" in ids
+    assert "person.alice" in ids
+    assert "person.bob" in ids
     assert "light.kitchen" not in ids
 
 
 async def test_includes_state_and_name():
     result = await _defn().handler(_defn().params_model(), _ctx())
     assert result.status == "ok"
-    ilja = next(r for r in result.data["rows"] if r["entity_id"] == "person.ilja")
-    assert ilja["state"] == "home"
-    assert ilja["name"] == "Ilja"
+    alice = next(r for r in result.data["rows"] if r["entity_id"] == "person.alice")
+    assert alice["state"] == "home"
+    assert alice["name"] == "Alice"
 
 
 async def test_not_home_state_preserved():
     result = await _defn().handler(_defn().params_model(), _ctx())
     assert result.status == "ok"
-    sofija = next(r for r in result.data["rows"] if r["entity_id"] == "person.sofija")
-    assert sofija["state"] == "not_home"
+    bob = next(r for r in result.data["rows"] if r["entity_id"] == "person.bob")
+    assert bob["state"] == "not_home"
 
 
 async def test_returns_empty_when_no_persons():
@@ -89,8 +89,8 @@ async def test_returns_empty_when_no_persons():
 
 async def test_name_map_rewrites_account_names():
     name_map = [
-        {"ha_name": "ilniko", "name": "Ilja"},
-        {"ha_name": "megakrasotka2002", "name": "Sofija"},
+        {"ha_name": "ilniko", "name": "Alice"},
+        {"ha_name": "megakrasotka2002", "name": "Bob"},
     ]
     result = await _defn().handler(
         _defn().params_model(),
@@ -98,32 +98,32 @@ async def test_name_map_rewrites_account_names():
     )
     assert result.status == "ok"
     rows = {r["entity_id"]: r["name"] for r in result.data["rows"]}
-    assert rows["person.ilja"] == "Ilja"
-    assert rows["person.sofija"] == "Sofija"
+    assert rows["person.alice"] == "Alice"
+    assert rows["person.bob"] == "Bob"
 
 
 async def test_aliases_appear_in_output():
     """Alias entries (same canonical name, different ha_name) surface as 'aliases'
-    so the agent can resolve 'Is Sonja home?' when the entity shows 'Sofija'."""
+    so the agent can resolve 'Is Sonja home?' when the entity shows 'Bob'."""
     name_map = [
-        {"ha_name": "megakrasotka2002", "name": "Sofija"},
-        {"ha_name": "Sonja", "name": "Sofija"},
-        {"ha_name": "Sonya", "name": "Sofija"},
+        {"ha_name": "megakrasotka2002", "name": "Bob"},
+        {"ha_name": "Sonja", "name": "Bob"},
+        {"ha_name": "Sonya", "name": "Bob"},
     ]
     result = await _defn().handler(
         _defn().params_model(),
         _ctx(states=STATES_WITH_ACCOUNT_NAMES, name_map=name_map),
     )
     assert result.status == "ok"
-    sofija = next(r for r in result.data["rows"] if r["entity_id"] == "person.sofija")
-    assert sofija["name"] == "Sofija"
-    assert set(sofija["aliases"]) == {"Sonja", "Sonya"}
+    bob = next(r for r in result.data["rows"] if r["entity_id"] == "person.bob")
+    assert bob["name"] == "Bob"
+    assert set(bob["aliases"]) == {"Sonja", "Sonya"}
 
 
 async def test_no_aliases_key_when_no_aliases():
     name_map = [
-        {"ha_name": "ilniko", "name": "Ilja"},
-        {"ha_name": "megakrasotka2002", "name": "Sofija"},
+        {"ha_name": "ilniko", "name": "Alice"},
+        {"ha_name": "megakrasotka2002", "name": "Bob"},
     ]
     result = await _defn().handler(
         _defn().params_model(),
@@ -142,7 +142,7 @@ async def test_exclude_hides_matching_persons():
     assert result.status == "ok"
     ids = [r["entity_id"] for r in result.data["rows"]]
     assert "person.ipad" not in ids
-    assert "person.ilja" in ids
+    assert "person.alice" in ids
 
 
 async def test_exclude_is_case_insensitive():

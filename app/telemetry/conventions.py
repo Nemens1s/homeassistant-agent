@@ -188,13 +188,13 @@ GOSLING_TOOL_RESULT = "gosling.tool.result"
 # True when the language adapter is active for this request
 GOSLING_LANG_ENABLED = "gosling.lang.enabled"
 
-# Language the message was treated as: en | ru | et
+# Language the message was treated as: an ISO code from settings.languages
 GOSLING_LANG_DETECTED = "gosling.lang.detected"
 
 # Detector confidence for that language
 GOSLING_LANG_CONFIDENCE = "gosling.lang.confidence"
 
-# How the language was decided: detector | thread_prior | default
+# How the language was decided: local | detector | thread_prior | person_prior | default
 GOSLING_LANG_SOURCE = "gosling.lang.source"
 
 # The user's message before translation (gosling.input.text holds the English)

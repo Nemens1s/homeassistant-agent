@@ -8,7 +8,7 @@ ROWS = [
     {"entity_id": "script.ai_action_stop_vacuum", "name": "AI Action: Stop Vacuum"},
     {"entity_id": "script.ai_action_start_vacuum", "name": "AI Action: Start Vacuum"},
     {"entity_id": "automation.ai_goodnight", "name": "AI Action: Goodnight"},
-    {"entity_id": "script.ai_tuled", "name": "Tuled põlema elutoas"},
+    {"entity_id": "script.ai_tuled", "name": "Lumières du salon allumées"},
 ]
 
 
@@ -52,7 +52,7 @@ def test_single_word_ambiguous_gives_candidates():
 
 
 def test_non_english_name_matches_original_text():
-    assert match_action("tuled põlema elutoas", ROWS).winner["entity_id"] == "script.ai_tuled"
+    assert match_action("lumières du salon allumées", ROWS).winner["entity_id"] == "script.ai_tuled"
 
 
 def test_unrelated_text_matches_nothing():

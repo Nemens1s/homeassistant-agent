@@ -111,6 +111,12 @@ configuration:
     description: >-
       Rename people for the agent. ha_name is the Home Assistant friendly_name
       (the lookup key); name is what the agent sees.
+  person_language_map:
+    name: Person language map
+    description: >-
+      The language each person usually speaks (person is the person entity,
+      language an ISO code from languages). Used for a new conversation when
+      the language layer cannot tell the language of a message.
   person_name_exclude:
     name: Person exclusions
     description: >-
@@ -119,7 +125,7 @@ configuration:
   language_layer_enabled:
     name: Language layer
     description: >-
-      Accept Russian and Estonian as well as English. The message is translated
+      Accept the other languages in Languages as well as English. The message is translated
       to English before the agent runs and the reply is translated back; the
       agent itself stays English-only. Off = nothing changes and the translation
       service is never called.
@@ -133,7 +139,8 @@ configuration:
     name: Languages
     description: >-
       Languages detection may choose between, as two-letter codes. Restricting
-      the list is what stops short Estonian commands being read as Finnish.
+      the list stops short commands being read as a closely related language
+      the household does not speak.
   default_language:
     name: Default language
     description: >-

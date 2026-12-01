@@ -54,7 +54,7 @@ class FakeLang:
 
     async def to_english(self, text):
         if text in self.translations:
-            return self.translations[text], "ru"
+            return self.translations[text], "de"
         return text, "en"
 
     async def from_english(self, text, language):
@@ -95,7 +95,7 @@ def _pending(store):
 
 
 async def test_schedule_on_state_change_stores_note_with_scope(store):
-    with use_scope(RunScope(language="ru", thread_id="t7")):
+    with use_scope(RunScope(language="de", thread_id="t7")):
         result = await _call(
             "schedule_on_state_change", _ctx(store),
             entity_id=VACUUM, to_state="cleaning",
@@ -107,7 +107,7 @@ async def test_schedule_on_state_change_stores_note_with_scope(store):
     note = _pending(store)[0]
     assert (note.entity_id, note.to_state, note.kind) == (VACUUM, "cleaning", "action")
     assert note.action_entity_id == "script.ai_action_stop_vacuum"
-    assert note.language == "ru"
+    assert note.language == "de"
     assert note.source_thread_id == "t7"
 
 async def test_schedule_on_state_change_rejects_unwatched_entity(store):
@@ -141,13 +141,13 @@ async def test_schedule_on_state_change_clamps_ttl(store):
 
 
 async def test_instruction_is_stored_in_english_with_original(store):
-    lang = FakeLang({"Останови пылесос.": "Stop the vacuum."})
+    lang = FakeLang({"Stopp den Staubsauger.": "Stop the vacuum."})
     await _call(
         "schedule_on_state_change", _ctx(store, lang=lang),
-        entity_id=VACUUM, instruction="Останови пылесос.", to_state="any", no_single_action=True)
+        entity_id=VACUUM, instruction="Stopp den Staubsauger.", to_state="any", no_single_action=True)
     note = _pending(store)[0]
     assert note.instruction == "Stop the vacuum."
-    assert note.instruction_original == "Останови пылесос."
+    assert note.instruction_original == "Stopp den Staubsauger."
 
 
 async def test_event_note_schema_lists_watched_entities(store):
@@ -306,11 +306,11 @@ async def test_binary_sensor_states_resolve(store):
 
 
 async def test_reminder_and_action_on_one_task(store):
-    lang = FakeLang({"Убери с пола.": "Tidy up the floor."})
+    lang = FakeLang({"Räum den Boden auf.": "Tidy up the floor."})
     result = await _call(
         "schedule_on_state_change", _ctx(store, lang=lang),
         entity_id=VACUUM, to_state="cleaning", instruction="Stop it and remind me.",
-        action_entity_id="script.ai_action_stop_vacuum", reminder="Убери с пола.",
+        action_entity_id="script.ai_action_stop_vacuum", reminder="Räum den Boden auf.",
     )
     assert result.status == "ok"
     note = _pending(store)[0]

@@ -22,27 +22,27 @@ async def test_translate_posts_the_documented_payload():
         seen["body"] = request.read()
         return httpx.Response(200, json={
             "text": "turn off the light",
-            "src": "ru",
+            "src": "de",
             "confidence": 0.94,
             "translated": True,
         })
 
     client = _client(handler)
     result = await client.translate(
-        "выключи свет", src="auto", tgt="en", allowed=["en", "ru", "et"], prior="ru"
+        "schalte das Licht aus", src="auto", tgt="en", allowed=["en", "de", "fr"], prior="de"
     )
 
     body = json.loads(seen["body"])
     assert seen["url"] == "http://mt.test/v1/translate"
     assert body == {
-        "text": "выключи свет",
+        "text": "schalte das Licht aus",
         "src": "auto",
         "tgt": "en",
-        "allowed": ["en", "ru", "et"],
-        "prior": "ru",
+        "allowed": ["en", "de", "fr"],
+        "prior": "de",
     }
     assert result.text == "turn off the light"
-    assert result.src == "ru"
+    assert result.src == "de"
     assert result.confidence == 0.94
     assert result.translated is True
 

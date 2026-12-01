@@ -41,14 +41,14 @@ def test_defaults_without_keys():
 
 
 def test_reads_keys():
-    config = {"configurable": {"thread_id": "events", **scope_configurable("ru", True)}}
-    assert scope_from_config(config) == RunScope(language="ru", suppress_notify=True, thread_id="events")
+    config = {"configurable": {"thread_id": "events", **scope_configurable("de", True)}}
+    assert scope_from_config(config) == RunScope(language="de", suppress_notify=True, thread_id="events")
 
 
 def test_use_scope_sets_and_restores():
     assert current_scope() == RunScope()
-    with use_scope(RunScope(language="et")):
-        assert current_scope().language == "et"
+    with use_scope(RunScope(language="fr")):
+        assert current_scope().language == "fr"
     assert current_scope() == RunScope()
 
 
@@ -56,10 +56,10 @@ async def test_adapter_exposes_scope_to_handler():
     seen = []
     ctx = ToolContext(settings=Settings(_env_file=None), rest=None, ws=None)
     tool = to_structured_tool(_probe(seen), ctx, LoopGuard())
-    config = {"configurable": {"thread_id": "t5", LANGUAGE_KEY: "ru", SUPPRESS_NOTIFY_KEY: True}}
+    config = {"configurable": {"thread_id": "t5", LANGUAGE_KEY: "de", SUPPRESS_NOTIFY_KEY: True}}
     out = json.loads(await tool.ainvoke({}, config=config))
     assert out["status"] == "ok"
-    assert seen == [RunScope(language="ru", suppress_notify=True, thread_id="t5")]
+    assert seen == [RunScope(language="de", suppress_notify=True, thread_id="t5")]
     assert current_scope() == RunScope()  # reset after the call
 
 
@@ -82,12 +82,12 @@ async def test_scope_reaches_handlers_inside_the_graph(monkeypatch):
     monkeypatch.setattr(factory_mod, "build_llm", lambda s: model)
     agent = factory_mod.build_agent(settings, ctx)
     config = {
-        "configurable": {"thread_id": "events", **scope_configurable("ru", True)},
+        "configurable": {"thread_id": "events", **scope_configurable("de", True)},
         "recursion_limit": 15,
     }
     await agent.ainvoke({"messages": [{"role": "user", "content": "go"}]}, config=config)
     registry._reset_for_tests()
-    assert seen == [RunScope(language="ru", suppress_notify=True, thread_id="events")]
+    assert seen == [RunScope(language="de", suppress_notify=True, thread_id="events")]
 
 
 # --- request facts (area / speaker) ---
@@ -110,7 +110,7 @@ def test_facts_configurable_drops_missing_values():
 
 
 def test_scope_from_config_reads_request_facts():
-    facts = RequestFacts("bedroom", "Bedroom", "Ilja", "person.ilja")
+    facts = RequestFacts("bedroom", "Bedroom", "Alice", "person.alice")
     cfg = {"configurable": {"thread_id": "t", **facts_configurable(facts)}}
     assert scope_from_config(cfg).request == facts
 

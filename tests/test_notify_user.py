@@ -64,12 +64,12 @@ async def _call(name, ctx, **args):
 
 async def test_sends_translated_message_via_notify_script():
     rest = FakeRest()
-    with use_scope(RunScope(language="ru")):
+    with use_scope(RunScope(language="de")):
         result = await _call("notify_user", _ctx(rest), message="Vacuum stopped.", title="Gosling")
     assert result.status == "ok"
     assert result.data == {"sent": True}
     assert rest.calls == [
-        ("script", "ai_action_notify", {"message": "[ru] Vacuum stopped.", "title": "[ru] Gosling"})
+        ("script", "ai_action_notify", {"message": "[de] Vacuum stopped.", "title": "[de] Gosling"})
     ]
 
 

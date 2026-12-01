@@ -47,7 +47,7 @@ class CountingLanguage:
     def __init__(self):
         self.inbound_calls = 0
 
-    async def inbound(self, text, thread_id):
+    async def inbound(self, text, thread_id, person_entity_id=None):
         self.inbound_calls += 1
         raise AssertionError("lang-mt must not be called while the LLM is down")
 

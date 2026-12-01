@@ -30,6 +30,7 @@ options:
   clock_entity: ""
   event_confirmations_enabled: true
   person_name_map: []
+  person_language_map: []
   # Language layer: off = today's behaviour, lang-mt is never called.
   language_layer_enabled: false
   languages:
@@ -65,6 +66,9 @@ schema:
     - ha_name: str
       name: str
   person_name_exclude: ["str?"]
+  person_language_map:
+    - person: str
+      language: str
   language_layer_enabled: "bool"
   lang_mt_url: "str?"
   languages: ["str"]

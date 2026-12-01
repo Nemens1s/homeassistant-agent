@@ -90,7 +90,13 @@ class in `app/config.py`; in the addon container it reads
   `language_layer_enabled`). `inbound()` translates the user's message to
   English before the agent runs, `outbound()` translates the reply back, via
   the `lang-mt` service; `glossary.py` masks entity names as `[E1]`
-  placeholders. The agent core — graph, prompts, tools, checkpointed messages —
+  placeholders. `detect.py` (lingua, limited to `settings.languages`) runs
+  first: confident English skips lang-mt, a confident other language is sent
+  with an explicit `src` (placeholders are stripped before detecting; local
+  confidence must be ≥ 0.9). Short or unsure text goes to lang-mt with a
+  prior hint — thread's last language, else the speaker's via
+  `person_language_map` — and lang-mt's own unsure result falls back to that
+  prior, else `default_language`. The agent core — graph, prompts, tools, checkpointed messages —
   never sees non-English text, and every lang-mt failure fails open (the user
   gets an English answer). `store.py` keeps a `lang_overlay` table in the
   checkpoint DB so `/api/history` can show native text after a reload. Spec:

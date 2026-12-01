@@ -8,12 +8,12 @@ from app.i18n.glossary import Glossary
 GLOSSARY_YAML = """
 - id: concorde_lights
   en: Concorde
-  ru: [Конкорд, Конкорда, Конкорду]
-  et: [Concorde, Concorde'i]
+  de: [Konkord, Konkords]
+  fr: [Concorde]
 - id: living_room
   en: living room
-  ru: [гостиная, гостиной, гостиную]
-  et: [elutuba, elutoas, elutuppa]
+  de: [Wohnzimmer, Wohnzimmers]
+  fr: [salon]
 """
 
 
@@ -31,14 +31,14 @@ def test_missing_file_gives_empty_glossary(tmp_path):
     assert protected.hits == []
 
 
-def test_protect_replaces_a_russian_inflected_form(glossary):
-    protected = glossary.protect("включи Конкорда в гостиной")
-    assert protected.text == "включи [E1] в [E2]"
+def test_protect_replaces_a_german_inflected_form(glossary):
+    protected = glossary.protect("schalte Konkords Lampe des Wohnzimmers ein")
+    assert protected.text == "schalte [E1] Lampe des [E2] ein"
     assert protected.hits == ["concorde_lights", "living_room"]
 
 
 def test_restore_puts_english_canonical_names_back(glossary):
-    protected = glossary.protect("включи Конкорда в гостиной")
+    protected = glossary.protect("schalte Konkords Lampe des Wohnzimmers ein")
     english = "turn on [E1] in the [E2]"
     assert glossary.restore(english, protected, "en") == "turn on Concorde in the living room"
 
@@ -46,8 +46,8 @@ def test_restore_puts_english_canonical_names_back(glossary):
 def test_restore_uses_the_first_native_form(glossary):
     protected = glossary.protect("Turned on Concorde in the living room", languages=["en"])
     assert protected.text == "Turned on [E1] in the [E2]"
-    native = "Включил [E1] в [E2]"
-    assert glossary.restore(native, protected, "ru") == "Включил Конкорд в гостиная"
+    native = "[E1] im [E2] eingeschaltet"
+    assert glossary.restore(native, protected, "de") == "Konkord im Wohnzimmer eingeschaltet"
 
 
 def test_matching_is_case_insensitive(glossary):
@@ -68,8 +68,8 @@ def test_longest_match_wins(tmp_path):
 
 
 def test_protect_limited_to_one_language_ignores_other_forms(glossary):
-    protected = glossary.protect("включи Конкорда", languages=["en"])
-    assert protected.text == "включи Конкорда"
+    protected = glossary.protect("schalte Konkords ein", languages=["en"])
+    assert protected.text == "schalte Konkords ein"
     assert protected.hits == []
 
 
@@ -78,7 +78,7 @@ def test_restore_falls_back_to_english_when_language_has_no_form(tmp_path):
     path.write_text("- id: vacuum\n  en: vacuum\n", encoding="utf-8")
     g = Glossary.load(path)
     protected = g.protect("start the vacuum", languages=["en"])
-    assert g.restore(protected.text, protected, "ru") == "start the vacuum"
+    assert g.restore(protected.text, protected, "de") == "start the vacuum"
 
 
 def test_placeholder_format_is_bracketed():

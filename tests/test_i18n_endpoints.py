@@ -60,15 +60,16 @@ def _settings(**kwargs):
     )
 
 
-def _adapter(mt, tmp_path):
+def _adapter(mt, tmp_path, **kwargs):
     glossary_file = tmp_path / "glossary.yaml"
-    glossary_file.write_text("- id: living_room\n  en: living room\n  ru: [гостиная, гостиной]\n", encoding="utf-8")
+    glossary_file.write_text("- id: living_room\n  en: living room\n  de: [Wohnzimmer, Wohnzimmers]\n", encoding="utf-8")
     return LanguageAdapter(
         client=mt,
         glossary=Glossary.load(glossary_file),
-        languages=["en", "ru", "et"],
+        languages=["en", "de", "fr"],
         default_language="en",
         min_confidence=0.5,
+        **kwargs,
     )
 
 
@@ -89,21 +90,21 @@ def test_app_builds_a_noop_adapter_when_the_layer_is_off():
 
 def test_chat_translates_in_and_out(tmp_path):
     mt = FakeMT([
-        MT("turn off the light in the [E1]", src="ru"),
-        MT("Выключил свет в [E1]", src="en"),
+        MT("turn off the light in the [E1]", src="de"),
+        MT("Licht im [E1] ausgeschaltet", src="en"),
     ])
     agent = FakeAgent(reply="Turned off the light in the living room.")
     app = create_app(_settings())
     with TestClient(app) as client:
         client.app.state.agent = agent
         client.app.state.language = _adapter(mt, tmp_path)
-        resp = client.post("/api/chat", json={"message": "выключи свет в гостиной"})
+        resp = client.post("/api/chat", json={"message": "schalte das Licht des Wohnzimmers aus"})
 
     body = resp.json()
     assert agent.seen == ["turn off the light in the living room"]
-    assert body["reply"] == "Выключил свет в гостиная"
+    assert body["reply"] == "Licht im Wohnzimmer ausgeschaltet"
     assert body["reply_en"] == "Turned off the light in the living room."
-    assert body["language"] == "ru"
+    assert body["language"] == "de"
 
 
 def test_chat_is_unchanged_when_the_layer_is_off():
@@ -121,15 +122,15 @@ def test_chat_is_unchanged_when_the_layer_is_off():
 
 def test_stream_sends_english_tokens_and_a_translated_done(tmp_path):
     mt = FakeMT([
-        MT("turn off the light in the [E1]", src="ru"),
-        MT("Выключил свет в [E1]", src="en"),
+        MT("turn off the light in the [E1]", src="de"),
+        MT("Licht im [E1] ausgeschaltet", src="en"),
     ])
     agent = FakeAgent(reply="Turned off the light in the living room.")
     app = create_app(_settings())
     with TestClient(app) as client:
         client.app.state.agent = agent
         client.app.state.language = _adapter(mt, tmp_path)
-        resp = client.post("/api/chat/stream", json={"message": "выключи свет в гостиной"})
+        resp = client.post("/api/chat/stream", json={"message": "schalte das Licht des Wohnzimmers aus"})
 
     events = _sse_events(resp.text)
     tokens = [e for e in events if e["type"] == "token"]
@@ -137,9 +138,9 @@ def test_stream_sends_english_tokens_and_a_translated_done(tmp_path):
 
     assert agent.seen == ["turn off the light in the living room"]
     assert tokens[0]["text"] == "Turned off the light in the living room."
-    assert done["reply"] == "Выключил свет в гостиная"
+    assert done["reply"] == "Licht im Wohnzimmer ausgeschaltet"
     assert done["reply_en"] == "Turned off the light in the living room."
-    assert done["language"] == "ru"
+    assert done["language"] == "de"
 
 
 def test_stream_done_is_unchanged_when_the_layer_is_off():
@@ -171,8 +172,8 @@ def test_history_shows_native_text_after_a_translated_turn(tmp_path):
     from langchain_core.messages import HumanMessage
 
     mt = FakeMT([
-        MT("turn off the light in the [E1]", src="ru"),
-        MT("Выключил свет в [E1]", src="en"),
+        MT("turn off the light in the [E1]", src="de"),
+        MT("Licht im [E1] ausgeschaltet", src="en"),
     ])
     reply_en = "Turned off the light in the living room."
     agent = FakeStateAgent(
@@ -184,12 +185,12 @@ def test_history_shows_native_text_after_a_translated_turn(tmp_path):
     with TestClient(app) as client:
         client.app.state.agent = agent
         client.app.state.language = _adapter(mt, tmp_path)
-        client.post("/api/chat", json={"message": "выключи свет в гостиной", "thread_id": "t1"})
+        client.post("/api/chat", json={"message": "schalte das Licht des Wohnzimmers aus", "thread_id": "t1"})
         resp = client.get("/api/history", params={"thread_id": "t1"})
 
     assert resp.json()["messages"] == [
-        {"role": "user", "text": "выключи свет в гостиной"},
-        {"role": "bot", "text": "Выключил свет в гостиная"},
+        {"role": "user", "text": "schalte das Licht des Wohnzimmers aus"},
+        {"role": "bot", "text": "Licht im Wohnzimmer ausgeschaltet"},
     ]
 
 
@@ -213,8 +214,8 @@ def test_stream_turns_are_recorded_for_history(tmp_path):
     from langchain_core.messages import HumanMessage
 
     mt = FakeMT([
-        MT("turn off the light in the [E1]", src="ru"),
-        MT("Выключил свет в [E1]", src="en"),
+        MT("turn off the light in the [E1]", src="de"),
+        MT("Licht im [E1] ausgeschaltet", src="en"),
     ])
     reply_en = "Turned off the light in the living room."
     agent = FakeStateAgent(
@@ -226,10 +227,10 @@ def test_stream_turns_are_recorded_for_history(tmp_path):
     with TestClient(app) as client:
         client.app.state.agent = agent
         client.app.state.language = _adapter(mt, tmp_path)
-        client.post("/api/chat/stream", json={"message": "выключи свет в гостиной", "thread_id": "t1"})
+        client.post("/api/chat/stream", json={"message": "schalte das Licht des Wohnzimmers aus", "thread_id": "t1"})
         resp = client.get("/api/history", params={"thread_id": "t1"})
 
-    assert resp.json()["messages"][0]["text"] == "выключи свет в гостиной"
+    assert resp.json()["messages"][0]["text"] == "schalte das Licht des Wohnzimmers aus"
 
 
 def test_no_overlay_without_a_durable_checkpointer(tmp_path):
@@ -237,3 +238,33 @@ def test_no_overlay_without_a_durable_checkpointer(tmp_path):
     app = create_app(_settings(language_layer_enabled=True))
     with TestClient(app) as client:
         assert client.app.state.lang_overlay is None
+
+
+def test_person_language_map_reaches_the_adapter_through_chat_turn(tmp_path, monkeypatch):
+    from app.agent.run_scope import RequestFacts
+    from app.api import chat as chat_mod
+
+    async def resolve(ctx, device_id, user_id):
+        return RequestFacts("bedroom", "Bedroom", "Alice", "person.alice")
+
+    monkeypatch.setattr(chat_mod, "resolve_request_facts", resolve)
+    mt = FakeMT([MT("?", src="fr", confidence=0.2), MT("the light", src="de"),
+                 MT("Licht", src="en")])
+    agent = FakeAgent(reply="The light.")
+    settings = _settings(languages=["en", "de", "fr"],
+                         person_language_map=[{"person": "person.alice", "language": "de"}])
+    app = create_app(settings)
+    with TestClient(app) as client:
+        client.app.state.agent = agent
+        client.app.state.language = _adapter(
+            mt, tmp_path, person_languages=settings.person_language_lookup)
+        resp = client.post("/api/chat", json={
+            "message": "Licht", "context": {"device_id": "d1", "user_id": "u1"},
+        })
+
+    # A one-word message in a new thread: lang-mt is unsure, so the
+    # speaker's language decides.
+    assert mt.calls[0]["src"] == "auto"
+    assert mt.calls[1]["src"] == "de"
+    assert agent.seen == ["the light"]
+    assert resp.json()["language"] == "de"

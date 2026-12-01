@@ -43,8 +43,8 @@ class FakeRest:
 _PEOPLE = [
     {"entity_id": "light.x", "attributes": {"user_id": "u1"}},
     {"entity_id": "person.guest", "attributes": {"friendly_name": "Guest"}},
-    {"entity_id": "person.sofija", "attributes": {"user_id": "u2", "friendly_name": "Sofija"}},
-    {"entity_id": "person.ilja", "attributes": {"user_id": "u1", "friendly_name": "Ilja"}},
+    {"entity_id": "person.bob", "attributes": {"user_id": "u2", "friendly_name": "Bob"}},
+    {"entity_id": "person.alice", "attributes": {"user_id": "u1", "friendly_name": "Alice"}},
 ]
 
 
@@ -83,7 +83,7 @@ async def test_ws_error_is_none():
 
 async def test_person_match():
     ctx = _ctx(rest=FakeRest(_PEOPLE))
-    assert await user_person(ctx, "u1") == ("Ilja", "person.ilja")
+    assert await user_person(ctx, "u1") == ("Alice", "person.alice")
 
 
 async def test_person_no_match():
@@ -99,7 +99,7 @@ async def test_resolve_request_facts_combines_and_tolerates_none_ids():
     ctx = _ctx(ws=FakeWS(), rest=FakeRest(_PEOPLE))
     assert (await resolve_request_facts(ctx, None, None)).is_empty
     facts = await resolve_request_facts(ctx, "abc", "u1")
-    assert facts == RequestFacts("living_room", "Living Room", "Ilja", "person.ilja")
+    assert facts == RequestFacts("living_room", "Living Room", "Alice", "person.alice")
 
 
 # --- room matching (fast path) ---

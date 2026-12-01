@@ -6,6 +6,22 @@ produces: the next patch by default (the bump workflow sets it), or a
 minor/major version set by hand in `pyproject.toml` + `config.yaml`
 (the workflow then leaves it alone).
 
+## 0.5.3
+
+### Changed
+
+- With the language layer on, the message language is now detected locally
+  before lang-mt is called. A confidently English message skips lang-mt
+  entirely (no translation delay); other languages are translated with an
+  explicit source language instead of `auto`. Messages under three words,
+  or where the local detection is unsure, still go to lang-mt with the
+  prior language as a hint.
+- New option `person_language_map` (a person entity and a language code from `languages`):
+  the speaker's usual language is the prior for a new thread when detection
+  is unsure; once a thread has a language, that one wins. Entries whose
+  language is not in `languages` are ignored with a warning.
+- English memory notes are no longer sent through lang-mt.
+
 ## 0.5.2
 
 ### Changed
@@ -29,8 +45,8 @@ minor/major version set by hand in `pyproject.toml` + `config.yaml`
   older than this are deleted daily. **On upgrade, audit rows older than a
   year are deleted** a minute after boot; set it to 0 to keep them.
 
-- `languages` now defaults to `[en]` everywhere (it was `[en, ru, et]`
-  outside the add-on). Set the household's list in the add-on options.
+- `languages` now defaults to `[en]` everywhere (outside the add-on it
+  used to include two more languages). Set the household's list in the add-on options.
 - `get_entity_state` returns at most 12 attributes beyond the basics and
   replaces long lists and nested dicts (e.g. a weather forecast) with
   `"<n items>"`, flagging `attributes_truncated`. Live values come before

@@ -6,7 +6,7 @@ from app.tools.context import ToolContext
 
 STATES = [
     {"entity_id": "sensor.sofija_iphone_battery", "state": "82",
-     "attributes": {"friendly_name": "Sofija Nikolski's iPhone battery",
+     "attributes": {"friendly_name": "Bob Nikolski's iPhone battery",
                     "device_class": "battery", "unit_of_measurement": "%"}},
     {"entity_id": "sensor.remote_battery", "state": "15",
      "attributes": {"friendly_name": "Living Room Remote battery",
@@ -51,12 +51,12 @@ async def test_returns_only_battery_entities():
 
 async def test_name_aliases_present_when_configured():
     name_map = [
-        {"ha_name": "Sofija Nikolski", "name": "Sofija"},
-        {"ha_name": "Sonja", "name": "Sofija"},
+        {"ha_name": "Bob Nikolski", "name": "Bob"},
+        {"ha_name": "Sonja", "name": "Bob"},
     ]
     result = await _defn().handler(_defn().params_model(), _ctx(name_map=name_map))
     assert result.status == "ok"
-    assert result.data["name_aliases"] == {"Sofija": ["Sofija Nikolski", "Sonja"]}
+    assert result.data["name_aliases"] == {"Bob": ["Bob Nikolski", "Sonja"]}
 
 
 async def test_name_aliases_absent_when_no_aliases():
