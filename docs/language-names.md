@@ -1,0 +1,109 @@
+# Room and device names in other languages
+
+With the language layer on (`language_layer_enabled: true`), every message in
+another language goes through a translation model before the agent reads it,
+and the reply goes back through it. Translation models mangle proper nouns:
+a room called "Wohnzimmer" may come back as "living area", "home room" or a
+transliteration, and the agent then cannot find it.
+
+So before translating, Gosling swaps every known room and device name for a
+placeholder (`[E1]`, `[E2]`, …) and puts the name back afterwards. This page
+explains where those names come from and how to add the spellings your
+household actually uses.
+
+## Where the names come from
+
+There is nothing to configure in Gosling. The names are read from Home
+Assistant itself:
+
+- **Areas:** each area's name and its aliases.
+- **Entities:** each entity's name as shown in HA (its friendly name) and its
+  aliases.
+
+These are the same aliases HA's own Assist uses for voice commands, so one
+edit helps both.
+
+Gosling re-reads them every 5 minutes. A change in the HA UI takes effect
+within about 6 minutes, with no add-on restart. If HA is not reachable when
+the add-on starts, names are masked as soon as it is (Gosling retries every
+15 seconds until the first read works).
+
+> Earlier versions read a hand-written `/config/gosling/glossary.yaml`. That
+> file is no longer read; if it still exists, the add-on log says so once at
+> startup. Move its spellings into HA aliases as described below, then delete it.
+
+## Adding aliases
+
+**Area:** Settings → Areas, labels & zones → open the area → edit (pencil)
+→ **Aliases** → add one per spelling.
+
+**Entity:** open the entity → ⚙ (settings) → **Voice assistants** → **Aliases**.
+
+Add every spelling someone in the house actually types or says, in every
+language you listed in `languages`. For example, an area named
+`Living room` used by a German- and a Ukrainian-speaking household:
+
+| Alias        | Why                                  |
+|--------------|--------------------------------------|
+| `Wohnzimmer` | German name                          |
+| `Wohnzimmers`| German genitive ("des Wohnzimmers")  |
+| `Вітальня`   | Ukrainian name                       |
+| `вітальні`   | Ukrainian locative ("у вітальні")    |
+
+### Add the inflected forms too
+
+Matching is exact (but case-insensitive) and on whole words only. HA aliases
+have no notion of grammar, so in languages that inflect nouns, "in the living
+room" uses a different word ending than "the living room". **Every form you
+want protected has to be its own alias.** A form that is not listed is not
+masked: it goes to the translation model as ordinary text and may or may not
+survive.
+
+You don't need every case: add the ones that come up in commands (usually
+"in the …", "to the …", "from the …").
+
+## Which form appears in replies
+
+Aliases in HA have no language tag, so Gosling guesses each alias's language
+from its letters, and only when the guess is unambiguous among the languages
+you configured:
+
+- Cyrillic letters → the one Cyrillic-script language in `languages`.
+- Letters only some Latin-script languages use (`ß`, `ñ`, `ç`, `ł`, `ü`, …)
+  → the one configured language that uses all of them. With both `de` and
+  `tr` configured, `ü` alone does not decide, so "Küche" stays untagged.
+- Plain Latin letters (`Salon`, `Kitchen`) → untagged.
+
+Untagged aliases are still masked whatever language the message is in. The
+difference is only in the reply: a reply in language X restores the HA name
+if it is tagged X, else the alphabetically first alias tagged X, else the
+English name.
+
+The English name is the HA name, unless the HA name itself is in a tagged
+language, in which case it is the first untagged alias.
+
+In practice:
+
+- Put the **English** name in the HA name field, or add an English alias.
+- Make the **dictionary form** of each native name the alphabetically first
+  alias for its language, or accept that a reply may use another of your
+  forms. (A reply sentence is built around the name, so the dictionary form
+  usually reads best.)
+- A native name written in plain Latin letters cannot be tagged, so replies
+  use the English name for it. If that bothers you, keep the native name as
+  the HA name and add the English one as an alias.
+
+## What is left out
+
+- Names shorter than 3 characters (`TV`, `AC`): too likely to match ordinary
+  text. Give the entity a longer alias if you need it protected.
+- Diagnostic and configuration entities, and disabled or hidden ones.
+- Entities whose name is just their entity_id.
+
+## Checking it works
+
+Send a message in another language that names the room or device, then open
+the request in the add-on's telemetry view. The root span's
+`gosling.lang.glossary_hits` attribute lists the area or entity ids that were
+masked. If yours is missing, compare the word you typed against the aliases:
+it must match one of them exactly, as a whole word.

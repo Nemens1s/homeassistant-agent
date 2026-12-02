@@ -92,6 +92,15 @@ options. The probe never blocks startup indefinitely (3 s timeout per
 request) and never fails the add-on — an unreachable backend just falls back
 to the OpenAI-compatible client, same as before this behavior existed.
 
+## Language layer
+
+With `language_layer_enabled: true`, messages in the languages listed in
+`languages` are translated to English through the lang-mt service, and the
+reply is translated back. Room and device names are protected from the
+translation model using the names and aliases from Home Assistant's area and
+entity registries. See [docs/language-names.md](docs/language-names.md) for
+how to add the spellings (and inflected forms) your household uses.
+
 ## Exact-match actions
 
 A message that plainly names one action ("stop vacuum", "can you turn the

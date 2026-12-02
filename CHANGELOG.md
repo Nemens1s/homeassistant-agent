@@ -15,7 +15,8 @@ minor/major version set by hand in `pyproject.toml` + `config.yaml`
   every 5 minutes; the hand-written `glossary.yaml` and the `glossary_path`
   setting are gone (a leftover file is reported once in the log). Names are
   matched as whole words only. Inflected forms are no longer listed per
-  language: add the ones you need as aliases in HA.
+  language: add the ones you need as aliases in HA. New guide:
+  `docs/language-names.md`.
 
 ## 0.5.3
 
