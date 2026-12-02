@@ -4,14 +4,7 @@ import pytest
 
 from app.i18n.adapter import LanguageAdapter, NoopLanguageAdapter
 from app.i18n.client import LangMTError
-from app.i18n.glossary import Glossary
-
-
-GLOSSARY_YAML = """
-- id: living_room
-  en: living room
-  de: [Wohnzimmer, Wohnzimmers]
-"""
+from app.i18n.glossary import Glossary, GlossaryEntry
 
 
 class FakeMT:
@@ -40,10 +33,8 @@ class MT:
 
 
 @pytest.fixture()
-def glossary(tmp_path):
-    path = tmp_path / "glossary.yaml"
-    path.write_text(GLOSSARY_YAML, encoding="utf-8")
-    return Glossary.load(path)
+def glossary():
+    return Glossary([GlossaryEntry(id="living_room", en="living room", forms={"en": ["living room"], "de": ["Wohnzimmer", "Wohnzimmers"]})])
 
 
 def _adapter(client, glossary, **kwargs):

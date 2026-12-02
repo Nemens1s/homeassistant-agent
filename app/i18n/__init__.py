@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import logging
+from pathlib import Path
 
 from app.i18n.adapter import Inbound, LanguageAdapter, NoopLanguageAdapter
 from app.i18n.client import LangMTClient
@@ -14,6 +15,9 @@ from app.i18n.glossary import Glossary
 from app.telemetry import conventions as C
 
 log = logging.getLogger("agent.i18n")
+
+# Where the hand-written glossary used to live; it is no longer read.
+LEGACY_GLOSSARY_PATH = "/config/gosling/glossary.yaml"
 
 __all__ = [
     "Inbound",
@@ -27,15 +31,18 @@ __all__ = [
 def build_language_adapter(settings):
     """Build the adapter for *settings*; a no-op one when the layer is off.
 
-    Startup never fails here: an unreachable lang-mt or a missing glossary is
-    a warning, and every request then fails open.
+    Startup never fails here: an unreachable lang-mt is a warning, and every
+    request then fails open. The glossary starts empty; the app fills it from
+    the HA registries once they can be read (see glossary_source.py).
     """
     if not settings.language_layer_enabled:
         return NoopLanguageAdapter()
 
-    glossary = Glossary.load(settings.glossary_path)
-    if len(glossary) == 0:
-        log.warning("lang: no glossary entries loaded from %s", settings.glossary_path)
+    if Path(LEGACY_GLOSSARY_PATH).exists():
+        log.warning(
+            "lang: %s is no longer read — names now come from HA's area and "
+            "entity registries; add any extra spellings as aliases in the HA UI",
+            LEGACY_GLOSSARY_PATH)
 
     if len(settings.languages) < 2:
         log.warning(
@@ -44,12 +51,12 @@ def build_language_adapter(settings):
 
     client = LangMTClient(settings.lang_mt_url, timeout_s=settings.lang_mt_timeout_s)
     log.info(
-        "lang: layer enabled — mt=%s languages=%s glossary=%d entries",
-        settings.lang_mt_url, settings.languages, len(glossary),
+        "lang: layer enabled — mt=%s languages=%s",
+        settings.lang_mt_url, settings.languages,
     )
     return LanguageAdapter(
         client=client,
-        glossary=glossary,
+        glossary=Glossary([]),
         languages=settings.languages,
         default_language=settings.default_language,
         min_confidence=settings.min_confidence,

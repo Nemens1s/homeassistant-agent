@@ -14,7 +14,7 @@ import re
 
 from app.agent.run_scope import RequestFacts
 from app.tools.context import ws_ready
-from app.tools.helpers.lookups import area_names
+from app.tools.helpers.lookups import area_names, area_spellings
 from app.tools.helpers.people import resolve_name
 
 log = logging.getLogger("agent")
@@ -91,10 +91,9 @@ def room_terms(areas: list[dict], enum_values: list[str]) -> list[str]:
     the tool's own `room` values. Lower-cased, longest first."""
     raw = []
     for area in areas:
-        raw.append(area.get("name") or "")
+        for spelling in area_spellings(area):
+            raw.append(spelling)
         raw.append(area.get("area_id") or "")
-        for alias in area.get("aliases") or []:
-            raw.append(alias)
     for value in enum_values:
         raw.append(value)
     terms = set()

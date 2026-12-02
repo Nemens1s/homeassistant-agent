@@ -26,6 +26,19 @@ async def resolve_area(ctx, name: str) -> tuple[dict | None, list[str]]:
     return match, [a["name"] for a in areas]
 
 
+def area_spellings(area: dict) -> list[str]:
+    """Every way one room is named in HA: its name, then its aliases. The one
+    list behind the glossary and the room terms."""
+    spellings = []
+    name = area.get("name")
+    if name:
+        spellings.append(name)
+    for alias in area.get("aliases") or []:
+        if alias:
+            spellings.append(alias)
+    return spellings
+
+
 async def area_names(ctx) -> dict[str, str]:
     """{area_id: area_name} for every area."""
     areas = await ctx.ws.request_cached("config/area_registry/list")

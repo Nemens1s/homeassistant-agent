@@ -26,6 +26,8 @@ READ_ONLY_COMMANDS: tuple[str, ...] = (
     "config/area_registry/list",
     "config/device_registry/list",
     "config/entity_registry/list",
+    # Read-only like list, but the only command that returns aliases.
+    "config/entity_registry/get_entries",
     "config/label_registry/list",
     "ping",
 )

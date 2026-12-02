@@ -3,19 +3,14 @@
 Translation models mangle proper nouns,
 so every known name is swapped for a placeholder before translation and put
 back afterwards — as the English canonical form on the way in, as the first
-native form on the way out.
+native form on the way out. The names come from HA's area and entity
+registries (see glossary_source.py).
 """
 
 from __future__ import annotations
 
-import logging
 import re
 from dataclasses import dataclass, field
-from pathlib import Path
-
-import yaml
-
-log = logging.getLogger("agent.i18n")
 
 # NLLB's sentencepiece vocabulary has no ⟦ or ⟧ — they become <unk> and the
 # placeholder is destroyed at tokenization. Brackets survive.
@@ -55,89 +50,103 @@ class Protected:
     hits: list[str] = field(default_factory=list)
 
 
+class _Matcher:
+    """One compiled pattern over a set of forms, plus form -> entry lookup."""
+
+    def __init__(self, pattern: re.Pattern | None, by_form: dict[str, GlossaryEntry]) -> None:
+        self.pattern = pattern
+        self.by_form = by_form
+
+    def lookup(self, matched: str) -> GlossaryEntry | None:
+        """The entry for text the pattern matched. The regex's case-insensitive
+        rules differ from casefold() for a few letters (dotted İ, the Kelvin
+        sign), so a miss falls back to asking the regex engine itself."""
+        entry = self.by_form.get(matched.casefold())
+        if entry is not None:
+            return entry
+        for form, candidate in self.by_form.items():
+            if re.fullmatch(re.escape(form), matched, re.IGNORECASE):
+                return candidate
+        return None
+
+
 class Glossary:
+    """Immutable once built: the app swaps in a new instance on refresh, so
+    the compiled patterns below never go stale."""
+
     def __init__(self, entries: list[GlossaryEntry]) -> None:
         self._entries = entries
-
-    @classmethod
-    def load(cls, path: str | Path) -> "Glossary":
-        """Load a glossary file. A missing or broken file yields an empty one."""
-        p = Path(path)
-        if not p.exists():
-            log.info("glossary: does not exist")
-            return cls([])
-        try:
-            raw = yaml.safe_load(p.read_text(encoding="utf-8")) or []
-        except Exception:
-            log.warning("glossary: could not parse %s — continuing without it", p, exc_info=True)
-            return cls([])
-
-        log.info("glossary: found")
-        entries = []
-        for item in raw:
-            if not isinstance(item, dict):
-                continue
-            english = item.get("en")
-            if not english:
-                continue
-            entry_id = item.get("id") or english
-            forms: dict[str, list[str]] = {"en": [english]}
-            for key, value in item.items():
-                if key in ("id", "en"):
-                    continue
-                if isinstance(value, str):
-                    forms[key] = [value]
-                elif isinstance(value, list):
-                    forms[key] = [v for v in value if isinstance(v, str)]
-            entries.append(GlossaryEntry(id=entry_id, en=english, forms=forms))
-        return cls(entries)
+        # Keyed by the sorted language filter; None matches every language.
+        # Typically two keys are ever used (all languages, and English).
+        self._matchers: dict[tuple[str, ...] | None, _Matcher] = {}
 
     def __len__(self) -> int:
         return len(self._entries)
 
-    def protect(self, text: str, languages: list[str] | None = None) -> Protected:
-        """Replace known names with placeholders, longest match first.
+    def _matcher(self, languages: list[str] | None) -> _Matcher:
+        key = None if languages is None else tuple(sorted(languages))
+        matcher = self._matchers.get(key)
+        if matcher is not None:
+            return matcher
 
-        *languages* limits which form lists are matched; None matches them all.
-        """
-        candidates = []
+        # Each distinct form once, first entry wins. A Latin name listed under
+        # every language is still matched only once.
+        by_form: dict[str, GlossaryEntry] = {}
         for entry in self._entries:
             for language, forms in entry.forms.items():
                 if languages is not None and language not in languages:
                     continue
                 for form in forms:
-                    if form:
-                        candidates.append((form, entry))
-        candidates.sort(key=lambda pair: len(pair[0]), reverse=True)
+                    folded = form.casefold()
+                    if folded and folded not in by_form:
+                        by_form[folded] = entry
 
-        # Claim spans longest-first so "living room" wins over "room", then
-        # number the placeholders left to right so the text still reads in order.
-        taken = [False] * len(text)
-        spans: list[tuple[int, int, GlossaryEntry]] = []
-        for form, entry in candidates:
-            for match in re.finditer(re.escape(form), text, re.IGNORECASE):
-                if any(taken[match.start():match.end()]):
-                    continue
-                for i in range(match.start(), match.end()):
-                    taken[i] = True
-                spans.append((match.start(), match.end(), entry))
-        spans.sort(key=lambda span: span[0])
+        pattern = None
+        if by_form:
+            # Longest first, so "living room" wins over "room" at the same
+            # spot. Whole words only: "Sun" must not match inside "Sunday".
+            ordered = sorted(by_form, key=len, reverse=True)
+            alternatives = []
+            for form in ordered:
+                alternatives.append(re.escape(form))
+            pattern = re.compile(
+                # A dot between word characters joins them too, so the
+                # "kitchen" in "light.kitchen" is part of an entity_id.
+                r"(?<!\w)(?<!\w\.)(?:" + "|".join(alternatives) + r")(?!\w)(?!\.\w)",
+                re.IGNORECASE,
+            )
+        matcher = _Matcher(pattern, by_form)
+        self._matchers[key] = matcher
+        return matcher
+
+    def protect(self, text: str, languages: list[str] | None = None) -> Protected:
+        """Replace known names with placeholders: whole words, longest match
+        first, numbered left to right.
+
+        *languages* limits which form lists are matched; None matches them all.
+        """
+        matcher = self._matcher(languages)
+        if matcher.pattern is None:
+            return Protected(text=text)
 
         entries: dict[str, GlossaryEntry] = {}
         hits: list[str] = []
         by_entry: dict[str, str] = {}
         pieces = []
         cursor = 0
-        for begin, finish, entry in spans:
+        for match in matcher.pattern.finditer(text):
+            entry = matcher.lookup(match.group(0))
+            if entry is None:
+                continue
             mark = by_entry.get(entry.id)
             if mark is None:
                 mark = placeholder(len(entries) + 1)
                 by_entry[entry.id] = mark
                 entries[mark] = entry
                 hits.append(entry.id)
-            pieces.append(text[cursor:begin])
+            pieces.append(text[cursor:match.start()])
             pieces.append(mark)
-            cursor = finish
+            cursor = match.end()
         pieces.append(text[cursor:])
         result = "".join(pieces)
 

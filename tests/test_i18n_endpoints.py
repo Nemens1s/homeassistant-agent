@@ -7,7 +7,7 @@ from langchain_core.messages import AIMessage
 
 from app.config import Settings
 from app.i18n.adapter import LanguageAdapter, NoopLanguageAdapter
-from app.i18n.glossary import Glossary
+from app.i18n.glossary import Glossary, GlossaryEntry
 from app.main import create_app
 
 
@@ -61,11 +61,9 @@ def _settings(**kwargs):
 
 
 def _adapter(mt, tmp_path, **kwargs):
-    glossary_file = tmp_path / "glossary.yaml"
-    glossary_file.write_text("- id: living_room\n  en: living room\n  de: [Wohnzimmer, Wohnzimmers]\n", encoding="utf-8")
     return LanguageAdapter(
         client=mt,
-        glossary=Glossary.load(glossary_file),
+        glossary=Glossary([GlossaryEntry(id="living_room", en="living room", forms={"en": ["living room"], "de": ["Wohnzimmer", "Wohnzimmers"]})]),
         languages=["en", "de", "fr"],
         default_language="en",
         min_confidence=0.5,

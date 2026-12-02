@@ -1,5 +1,12 @@
 **Status:** Draft v3 · **Owner:** Ilja **Supersedes:** v2 (external gateway proxy) and v1 ("Multilingual Voice Gateway Microservice")
 
+> **Superseded in part (2026-12-01): registry glossary.** The hand-written
+> `glossary.yaml` described below is gone. The glossary is now built from HA's
+> area and entity registries (names + aliases) by `app/i18n/glossary_source.py`,
+> rebuilt every 5 minutes, and starts empty while HA is unreachable. Aliases
+> are assigned to a language by script; untagged Latin names go under every
+> configured language. The masking and restore rules are unchanged.
+
 ## 1. Summary
 
 The household speaks English, Russian and Estonian. The agent core of `homeassistant-agent` (LangGraph graph, Needle fast path, tools, prompts, memory) understands English only and should stay that way.

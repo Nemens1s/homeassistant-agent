@@ -63,9 +63,9 @@ language-layer tuning, `telemetry_enabled`, the `telemetry_retention_days`/
 `thread_retention_days`/`audit_retention_days` pruning windows, and the `memory_note_*`/
 `time_note_grace_minutes` note-scheduling knobs) stays in the add-on schema
 with a code default and is hidden from the Configuration tab until you add
-it yourself. `checkpoint_db_path`, `telemetry_db_path`, and `glossary_path`
-are no longer configurable at all — the add-on fixes them to `/data` and
-`/config/gosling` paths via environment variables in `run.sh`. `disabled_tools`
+it yourself. `checkpoint_db_path` and `telemetry_db_path` are no longer
+configurable at all — the add-on fixes them to `/data` paths via
+environment variables in `run.sh`. `disabled_tools`
 (a list of tool names) switches specific tools off regardless of tier or
 whether a matching entity exists in this home. `skills_enabled` (hidden,
 default `false`) turns on user-supplied troubleshooting playbooks — see
@@ -91,6 +91,15 @@ automatically, so you don't need to duplicate the server's context size in
 options. The probe never blocks startup indefinitely (3 s timeout per
 request) and never fails the add-on — an unreachable backend just falls back
 to the OpenAI-compatible client, same as before this behavior existed.
+
+## Language layer
+
+With `language_layer_enabled: true`, messages in the languages listed in
+`languages` are translated to English through the lang-mt service, and the
+reply is translated back. Room and device names are protected from the
+translation model using the names and aliases from Home Assistant's area and
+entity registries. See [docs/language-names.md](docs/language-names.md) for
+how to add the spellings (and inflected forms) your household uses.
 
 ## Exact-match actions
 

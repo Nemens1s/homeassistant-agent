@@ -222,7 +222,6 @@ def test_create_app_warns_when_llm_url_is_empty(caplog):
 @pytest.mark.parametrize("env_var, field", [
     ("CHECKPOINT_DB_PATH", "checkpoint_db_path"),
     ("TELEMETRY_DB_PATH", "telemetry_db_path"),
-    ("GLOSSARY_PATH", "glossary_path"),
 ])
 def test_paths_come_from_env_when_absent_from_options(tmp_path, monkeypatch, env_var, field):
     opts = tmp_path / "options.json"
