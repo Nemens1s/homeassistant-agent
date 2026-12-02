@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import logging
+from pathlib import Path
 
 from app.i18n.adapter import Inbound, LanguageAdapter, NoopLanguageAdapter
 from app.i18n.client import LangMTClient
@@ -14,6 +15,9 @@ from app.i18n.glossary import Glossary
 from app.telemetry import conventions as C
 
 log = logging.getLogger("agent.i18n")
+
+# Where the hand-written glossary used to live; it is no longer read.
+LEGACY_GLOSSARY_PATH = "/config/gosling/glossary.yaml"
 
 __all__ = [
     "Inbound",
@@ -33,6 +37,12 @@ def build_language_adapter(settings):
     """
     if not settings.language_layer_enabled:
         return NoopLanguageAdapter()
+
+    if Path(LEGACY_GLOSSARY_PATH).exists():
+        log.warning(
+            "lang: %s is no longer read — names now come from HA's area and "
+            "entity registries; add any extra spellings as aliases in the HA UI",
+            LEGACY_GLOSSARY_PATH)
 
     if len(settings.languages) < 2:
         log.warning(

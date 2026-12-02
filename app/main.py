@@ -69,6 +69,7 @@ async def _refresh_glossary_forever(language, ws, rest, languages) -> None:
     """Rebuild the language layer's glossary from the HA registries, now and
     then periodically. A failed read keeps the current glossary (fail open)."""
     filled = False
+    last_error = None
     while True:
         try:
             glossary = await load_glossary(ws, rest, languages)
@@ -78,9 +79,13 @@ async def _refresh_glossary_forever(language, ws, rest, languages) -> None:
                     log.info("lang: glossary built from HA registries — %d entries",
                              len(glossary))
                 filled = True
-        except Exception:
-            log.warning("lang: glossary refresh failed; keeping the current one",
-                        exc_info=True)
+                last_error = None
+        except Exception as exc:
+            # The same failure repeats every retry; log its traceback once.
+            if repr(exc) != last_error:
+                log.warning("lang: glossary refresh failed; keeping the current one",
+                            exc_info=True)
+            last_error = repr(exc)
         if filled:
             await asyncio.sleep(_GLOSSARY_REFRESH_SECONDS)
         else:

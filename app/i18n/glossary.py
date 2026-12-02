@@ -50,56 +50,88 @@ class Protected:
     hits: list[str] = field(default_factory=list)
 
 
+class _Matcher:
+    """One compiled pattern over a set of forms, plus form -> entry lookup."""
+
+    def __init__(self, pattern: re.Pattern | None, by_form: dict[str, GlossaryEntry]) -> None:
+        self.pattern = pattern
+        self.by_form = by_form
+
+
 class Glossary:
+    """Immutable once built: the app swaps in a new instance on refresh, so
+    the compiled patterns below never go stale."""
+
     def __init__(self, entries: list[GlossaryEntry]) -> None:
         self._entries = entries
+        # Keyed by the sorted language filter; None matches every language.
+        # Typically two keys are ever used (all languages, and English).
+        self._matchers: dict[tuple[str, ...] | None, _Matcher] = {}
 
     def __len__(self) -> int:
         return len(self._entries)
 
-    def protect(self, text: str, languages: list[str] | None = None) -> Protected:
-        """Replace known names with placeholders, longest match first.
+    def _matcher(self, languages: list[str] | None) -> _Matcher:
+        key = None if languages is None else tuple(sorted(languages))
+        matcher = self._matchers.get(key)
+        if matcher is not None:
+            return matcher
 
-        *languages* limits which form lists are matched; None matches them all.
-        """
-        candidates = []
+        # Each distinct form once, first entry wins. A Latin name listed under
+        # every language is still matched only once.
+        by_form: dict[str, GlossaryEntry] = {}
         for entry in self._entries:
             for language, forms in entry.forms.items():
                 if languages is not None and language not in languages:
                     continue
                 for form in forms:
-                    if form:
-                        candidates.append((form, entry))
-        candidates.sort(key=lambda pair: len(pair[0]), reverse=True)
+                    folded = form.lower()
+                    if folded and folded not in by_form:
+                        by_form[folded] = entry
 
-        # Claim spans longest-first so "living room" wins over "room", then
-        # number the placeholders left to right so the text still reads in order.
-        taken = [False] * len(text)
-        spans: list[tuple[int, int, GlossaryEntry]] = []
-        for form, entry in candidates:
-            for match in re.finditer(re.escape(form), text, re.IGNORECASE):
-                if any(taken[match.start():match.end()]):
-                    continue
-                for i in range(match.start(), match.end()):
-                    taken[i] = True
-                spans.append((match.start(), match.end(), entry))
-        spans.sort(key=lambda span: span[0])
+        pattern = None
+        if by_form:
+            # Longest first, so "living room" wins over "room" at the same
+            # spot. Whole words only: "Sun" must not match inside "Sunday".
+            ordered = sorted(by_form, key=len, reverse=True)
+            alternatives = []
+            for form in ordered:
+                alternatives.append(re.escape(form))
+            pattern = re.compile(
+                r"(?<!\w)(?:" + "|".join(alternatives) + r")(?!\w)", re.IGNORECASE
+            )
+        matcher = _Matcher(pattern, by_form)
+        self._matchers[key] = matcher
+        return matcher
+
+    def protect(self, text: str, languages: list[str] | None = None) -> Protected:
+        """Replace known names with placeholders: whole words, longest match
+        first, numbered left to right.
+
+        *languages* limits which form lists are matched; None matches them all.
+        """
+        matcher = self._matcher(languages)
+        if matcher.pattern is None:
+            return Protected(text=text)
 
         entries: dict[str, GlossaryEntry] = {}
         hits: list[str] = []
         by_entry: dict[str, str] = {}
         pieces = []
         cursor = 0
-        for begin, finish, entry in spans:
+        for match in matcher.pattern.finditer(text):
+            entry = matcher.by_form.get(match.group(0).lower())
+            if entry is None:
+                continue
             mark = by_entry.get(entry.id)
             if mark is None:
                 mark = placeholder(len(entries) + 1)
                 by_entry[entry.id] = mark
                 entries[mark] = entry
                 hits.append(entry.id)
-            pieces.append(text[cursor:begin])
+            pieces.append(text[cursor:match.start()])
             pieces.append(mark)
-            cursor = finish
+            cursor = match.end()
         pieces.append(text[cursor:])
         result = "".join(pieces)
 

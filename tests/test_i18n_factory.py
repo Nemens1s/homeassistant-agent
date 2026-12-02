@@ -43,6 +43,9 @@ async def test_adapter_starts_empty_and_fills_after_a_refresh():
                 return [{"area_id": "living_room", "name": "Living room", "aliases": []}]
             return []
 
+        async def request(self, msg_type, **payload):
+            return {}
+
     class Rest:
         async def list_states(self):
             return []
@@ -63,3 +66,14 @@ def test_enabled_layer_with_only_english_warns(caplog):
     with caplog.at_level("WARNING", logger="agent.i18n"):
         build_language_adapter(s)
     assert "nothing will be translated" in caplog.text
+
+
+def test_a_leftover_glossary_file_is_reported(tmp_path, monkeypatch, caplog):
+    import app.i18n as i18n
+
+    old = tmp_path / "glossary.yaml"
+    old.write_text("- id: x\n  en: x\n", encoding="utf-8")
+    monkeypatch.setattr(i18n, "LEGACY_GLOSSARY_PATH", str(old))
+    with caplog.at_level("WARNING", logger="agent.i18n"):
+        build_language_adapter(Settings(_env_file=None, language_layer_enabled=True))
+    assert "no longer read" in caplog.text

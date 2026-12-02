@@ -13,7 +13,9 @@ minor/major version set by hand in `pyproject.toml` + `config.yaml`
 - The language layer's name glossary is now built from Home Assistant's area
   and entity registries (names and aliases, edited in the HA UI) and refreshes
   every 5 minutes; the hand-written `glossary.yaml` and the `glossary_path`
-  setting are gone.
+  setting are gone (a leftover file is reported once in the log). Names are
+  matched as whole words only. Inflected forms are no longer listed per
+  language: add the ones you need as aliases in HA.
 
 ## 0.5.3
 
