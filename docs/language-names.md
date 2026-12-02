@@ -50,6 +50,10 @@ language you listed in `languages`. For example, an area named
 | `Вітальня`   | Ukrainian name                       |
 | `вітальні`   | Ukrainian locative ("у вітальні")    |
 
+All four are masked. In replies, Ukrainian ones say "Вітальня"; German ones
+say "Living room", because "Wohnzimmer" has no letter that marks it as
+German (see below).
+
 ### Add the inflected forms too
 
 Matching is exact (but case-insensitive) and on whole words only. HA aliases
@@ -89,9 +93,10 @@ In practice:
   alias for its language, or accept that a reply may use another of your
   forms. (A reply sentence is built around the name, so the dictionary form
   usually reads best.)
-- A native name written in plain Latin letters cannot be tagged, so replies
-  use the English name for it. If that bothers you, keep the native name as
-  the HA name and add the English one as an alias.
+- A native name in plain Latin letters (like `Wohnzimmer`) cannot be tagged:
+  it is masked, but replies in that language use the English name. To have
+  replies use it instead, make it the HA name. It then becomes the name in
+  every reply, English ones included.
 
 ## What is left out
 
