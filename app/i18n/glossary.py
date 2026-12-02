@@ -57,6 +57,18 @@ class _Matcher:
         self.pattern = pattern
         self.by_form = by_form
 
+    def lookup(self, matched: str) -> GlossaryEntry | None:
+        """The entry for text the pattern matched. The regex's case-insensitive
+        rules differ from casefold() for a few letters (dotted İ, the Kelvin
+        sign), so a miss falls back to asking the regex engine itself."""
+        entry = self.by_form.get(matched.casefold())
+        if entry is not None:
+            return entry
+        for form, candidate in self.by_form.items():
+            if re.fullmatch(re.escape(form), matched, re.IGNORECASE):
+                return candidate
+        return None
+
 
 class Glossary:
     """Immutable once built: the app swaps in a new instance on refresh, so
@@ -85,7 +97,7 @@ class Glossary:
                 if languages is not None and language not in languages:
                     continue
                 for form in forms:
-                    folded = form.lower()
+                    folded = form.casefold()
                     if folded and folded not in by_form:
                         by_form[folded] = entry
 
@@ -98,7 +110,10 @@ class Glossary:
             for form in ordered:
                 alternatives.append(re.escape(form))
             pattern = re.compile(
-                r"(?<!\w)(?:" + "|".join(alternatives) + r")(?!\w)", re.IGNORECASE
+                # A dot between word characters joins them too, so the
+                # "kitchen" in "light.kitchen" is part of an entity_id.
+                r"(?<!\w)(?<!\w\.)(?:" + "|".join(alternatives) + r")(?!\w)(?!\.\w)",
+                re.IGNORECASE,
             )
         matcher = _Matcher(pattern, by_form)
         self._matchers[key] = matcher
@@ -120,7 +135,7 @@ class Glossary:
         pieces = []
         cursor = 0
         for match in matcher.pattern.finditer(text):
-            entry = matcher.by_form.get(match.group(0).lower())
+            entry = matcher.lookup(match.group(0))
             if entry is None:
                 continue
             mark = by_entry.get(entry.id)

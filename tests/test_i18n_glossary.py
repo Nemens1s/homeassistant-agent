@@ -1,7 +1,5 @@
 """Glossary: entity protection via placeholders, built from HA registries."""
 
-import logging
-
 import pytest
 
 from app.i18n.glossary import Glossary, GlossaryEntry
@@ -19,6 +17,7 @@ AREAS = [
 ENTITIES = [
     {"entity_id": "light.concorde", "name": None, "original_name": "Concorde"},
     {"entity_id": "vacuum.robot", "name": None, "original_name": "Vacuum"},
+    {"entity_id": "sun.sun", "name": None, "original_name": "Sun"},
     {"entity_id": "sensor.tv_power", "name": "TV"},
     {"entity_id": "sensor.signal", "name": "Signal strength", "entity_category": "diagnostic"},
     {"entity_id": "light.hidden", "name": "Hidden lamp", "hidden_by": "user"},
@@ -34,7 +33,8 @@ EXTENDED = {
 
 STATES = [
     {"entity_id": "light.concorde", "attributes": {"friendly_name": "Concorde"}},
-    {"entity_id": "vacuum.robot", "attributes": {"friendly_name": "Vacuum"}},
+    {"entity_id": "vacuum.robot", "attributes": {"friendly_name": "Robot vacuum"}},
+    {"entity_id": "sun.sun", "attributes": {"friendly_name": "Sun"}},
     {"entity_id": "zone.home", "attributes": {"friendly_name": "Home"}},
     {"entity_id": "sensor.unregistered", "attributes": {"friendly_name": "Garden thermometer"}},
     {"entity_id": "sensor.raw", "attributes": {"friendly_name": "sensor.raw"}},
@@ -64,8 +64,8 @@ def test_masks_a_cyrillic_area_alias_and_restores_it_natively(glossary):
 
 
 def test_restores_english_for_an_entity_with_no_native_alias(glossary):
-    protected = glossary.protect("Started Vacuum", languages=["en"])
-    assert glossary.restore(protected.text, protected, "uk") == "Started Vacuum"
+    protected = glossary.protect("Started Robot vacuum", languages=["en"])
+    assert glossary.restore(protected.text, protected, "uk") == "Started Robot vacuum"
 
 
 def test_a_name_with_no_latin_spelling_is_masked_in_english_replies(glossary):
@@ -80,9 +80,43 @@ def test_untagged_latin_alias_is_masked_in_every_language(glossary):
 
 
 def test_only_whole_words_are_masked(glossary):
-    protected = glossary.protect("Nobody is home. Homework on Sunday", languages=["en"])
-    assert protected.text == "Nobody is [E1]. Homework on Sunday"
-    assert protected.hits == ["zone.home"]
+    protected = glossary.protect("Concordes and the Concorde.", languages=["en"])
+    assert protected.text == "Concordes and the [E1]."
+    assert protected.hits == ["light.concorde"]
+
+
+def test_a_name_inside_an_entity_id_is_not_masked(glossary):
+    protected = glossary.protect("check light.concorde and concorde.x", languages=["en"])
+    assert protected.text == "check light.concorde and concorde.x"
+
+
+def test_one_word_entity_names_need_an_alias(glossary):
+    protected = glossary.protect("Welcome home, the sun is up", languages=["en"])
+    assert protected.hits == []
+    # Concorde is one word too, but it has an alias, so someone wants it named.
+    assert glossary.protect("Concorde", languages=["en"]).hits == ["light.concorde"]
+
+
+def test_the_agent_gets_the_ha_name_not_an_alias():
+    areas = [{"area_id": "kitchen", "name": "Küche", "aliases": ["Kitchen"]}]
+    g = build_glossary(areas, [], [], ["en", "de", "fr"])
+    protected = g.protect("in der Küche")
+    # resolve_area matches only the HA name.
+    assert g.restore(protected.text, protected, "en") == "in der Küche"
+
+
+def test_replies_use_the_shortest_native_form():
+    areas = [{"area_id": "kitchen", "name": "Kitchen",
+              "aliases": ["Küchenbereich", "Küche", "Küchen"]}]
+    g = build_glossary(areas, [], [], ["en", "de", "fr"])
+    protected = g.protect("in the Kitchen", languages=["en"])
+    assert g.restore(protected.text, protected, "de") == "in the Küche"
+
+
+def test_uppercase_letters_that_casefold_differently_still_match():
+    areas = [{"area_id": "room2", "name": "ikinci oda", "aliases": []}]
+    g = build_glossary(areas, [], [], ["en", "de"])
+    assert g.protect("İkinci oda").hits == ["room2"]
 
 
 def test_skips_short_diagnostic_hidden_raw_id_and_suffix_names(glossary):
@@ -170,12 +204,25 @@ async def test_load_glossary_fetches_entity_aliases_with_get_entries():
     assert "light.hidden" not in payload["entity_ids"]
 
 
-async def test_load_glossary_fails_open(caplog):
+async def test_load_glossary_waits_for_the_websocket():
     assert await load_glossary(None, FakeRest(), LANGUAGES) is None
     assert await load_glossary(FakeWS(connected=False), FakeRest(), LANGUAGES) is None
-    with caplog.at_level(logging.WARNING, logger="agent.i18n"):
-        assert await load_glossary(FakeWS(fail=True), FakeRest(), LANGUAGES) is None
-    assert "could not read the HA registries" in caplog.text
+
+
+async def test_load_glossary_lets_read_errors_reach_the_refresh_loop():
+    with pytest.raises(RuntimeError):
+        await load_glossary(FakeWS(fail=True), FakeRest(), LANGUAGES)
+
+
+async def test_entity_aliases_are_fetched_in_chunks(monkeypatch):
+    import app.i18n.glossary_source as source
+
+    monkeypatch.setattr(source, "_GET_ENTRIES_CHUNK", 2)
+    ws = FakeWS()
+    await load_glossary(ws, FakeRest(), LANGUAGES)
+    sizes = [len(payload["entity_ids"]) for _, payload in ws.requests]
+    assert max(sizes) <= 2
+    assert sum(sizes) == 5
 
 
 def test_malformed_registry_rows_are_skipped():

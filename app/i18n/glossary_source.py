@@ -13,17 +13,17 @@ it is still masked whatever the user speaks.
 
 from __future__ import annotations
 
-import logging
 import re
 
 from app.ha.websocket import ws_is_ready
 from app.i18n.glossary import Glossary, GlossaryEntry
 from app.tools.helpers.lookups import area_spellings
 
-log = logging.getLogger("agent.i18n")
-
 # Names shorter than this mask too much ordinary text.
 MIN_NAME_LENGTH = 3
+
+# Entities per get_entries request.
+_GET_ENTRIES_CHUNK = 200
 
 _CYRILLIC_RE = re.compile(r"[Ѐ-ӿ]")
 _CYRILLIC_LANGUAGES = ("ru", "uk", "be", "bg", "sr", "mk", "kk")
@@ -81,13 +81,27 @@ def guess_language(name: str, languages: list[str]) -> str | None:
     return None
 
 
+def _native_order(ha_name: str, forms: list[str]) -> list[str]:
+    """The HA name first, then the shortest form: replies restore the first
+    form, and a dictionary form is usually shorter than its inflections."""
+    rest = []
+    for form in forms:
+        if form != ha_name:
+            rest.append(form)
+    rest.sort(key=lambda form: (len(form), form.lower()))
+    if ha_name in forms:
+        return [ha_name] + rest
+    return rest
+
+
 def _entry(entry_id: str, names: list[str], languages: list[str]) -> GlossaryEntry | None:
     """One entry from every name of a thing (the HA name first); None when
     none is long enough.
 
-    Language-tagged names come first in each list, so `native()` restores a
-    real native name before an untagged one. The English list always holds
-    something, so an English reply naming the thing is masked too.
+    The English form is always the HA name: it is what the agent's tools
+    resolve (an alias would not match `resolve_area`). Language-tagged names
+    come first in each list, so `native()` restores a real native name before
+    an untagged one.
     """
     tagged: dict[str, list[str]] = {}
     untagged: list[str] = []
@@ -106,29 +120,21 @@ def _entry(entry_id: str, names: list[str], languages: list[str]) -> GlossaryEnt
             tagged.setdefault(language, []).append(name)
     if not kept:
         return None
-
-    # The canonical English form: the first untagged name, else the HA name.
-    if untagged:
-        english = untagged[0]
-    else:
-        english = kept[0]
+    english = kept[0]
 
     forms: dict[str, list[str]] = {}
     all_languages = list(languages)
     if "en" not in all_languages:
         all_languages.append("en")
     for language in all_languages:
-        language_forms = list(tagged.get(language, []))
+        language_forms = _native_order(english, tagged.get(language, []))
         for name in untagged:
             language_forms.append(name)
         if language_forms:
             forms[language] = language_forms
-    for language, language_forms in tagged.items():
-        if language not in forms:
-            forms[language] = list(language_forms)
     english_forms = forms.setdefault("en", [])
     if english not in english_forms:
-        english_forms.append(english)
+        english_forms.insert(0, english)
     return GlossaryEntry(id=entry_id, en=english, forms=forms)
 
 
@@ -139,6 +145,13 @@ def _skipped(registry_entry: dict) -> bool:
     if registry_entry.get("disabled_by") or registry_entry.get("hidden_by"):
         return True
     return False
+
+
+def _is_specific(name: str) -> bool:
+    """A name of two or more words. One-word entity names ("Home", "Sun",
+    "Time") are ordinary words in a reply; such an entity is only included
+    when someone gave it an alias, i.e. wants it named."""
+    return len(name.split()) >= 2
 
 
 def _sorted_aliases(aliases) -> list[str]:
@@ -200,13 +213,17 @@ def build_glossary(
         name = friendly.get(entity_id) or registry_entry.get("name") or ""
         if not isinstance(name, str) or name == entity_id:
             continue
-        names = [name] + _sorted_aliases(aliases_by_entity.get(entity_id))
-        entry = _entry(entity_id, names, languages)
+        aliases = _sorted_aliases(aliases_by_entity.get(entity_id))
+        if not aliases and not _is_specific(name):
+            continue
+        entry = _entry(entity_id, [name] + aliases, languages)
         if entry is not None:
             entries.append(entry)
 
     for entity_id, name in friendly.items():
         if entity_id in registered or name == entity_id:
+            continue
+        if not _is_specific(name):
             continue
         entry = _entry(entity_id, [name], languages)
         if entry is not None:
@@ -230,25 +247,26 @@ async def _entity_aliases(ws, entities: list[dict]) -> dict[str, list[str]]:
                 wanted.append(registry_entry["entity_id"])
     if not wanted:
         return {}
-    result = await ws.request("config/entity_registry/get_entries", entity_ids=wanted)
     aliases: dict[str, list[str]] = {}
-    for entity_id, extended in (result or {}).items():
-        if isinstance(extended, dict) and extended.get("aliases"):
-            aliases[entity_id] = list(extended["aliases"])
+    # Full entries are large; chunk so no reply nears the websocket's 1 MiB
+    # message limit (going over it drops the shared connection).
+    for start in range(0, len(wanted), _GET_ENTRIES_CHUNK):
+        chunk = wanted[start:start + _GET_ENTRIES_CHUNK]
+        result = await ws.request("config/entity_registry/get_entries", entity_ids=chunk)
+        for entity_id, extended in (result or {}).items():
+            if isinstance(extended, dict) and extended.get("aliases"):
+                aliases[entity_id] = list(extended["aliases"])
     return aliases
 
 
 async def load_glossary(ws, rest, languages: list[str]) -> Glossary | None:
-    """Read the registries and build a glossary; None when HA cannot be read
-    (the caller keeps what it has — fail open)."""
+    """Read the registries and build a glossary; None while the websocket is
+    not connected. Read errors propagate: the refresh loop logs each distinct
+    one once and keeps the current glossary (fail open)."""
     if not ws_is_ready(ws):
         return None
-    try:
-        areas = await ws.request_cached("config/area_registry/list")
-        entities = await ws.request_cached("config/entity_registry/list")
-        aliases = await _entity_aliases(ws, entities)
-        states = await rest.list_states()
-    except Exception as exc:
-        log.warning("glossary: could not read the HA registries (%s)", exc)
-        return None
+    areas = await ws.request_cached("config/area_registry/list")
+    entities = await ws.request_cached("config/entity_registry/list")
+    aliases = await _entity_aliases(ws, entities)
+    states = await rest.list_states()
     return build_glossary(areas, entities, states, languages, entity_aliases=aliases)

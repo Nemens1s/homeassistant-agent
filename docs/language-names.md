@@ -80,21 +80,18 @@ you configured:
 
 Untagged aliases are still masked whatever language the message is in. The
 difference is only in the reply: a reply in language X restores the HA name
-if it is tagged X, else the alphabetically first alias tagged X, else the
-English name.
+if it is tagged X, else the shortest alias tagged X (usually the dictionary
+form, since inflections add endings), else the HA name.
 
-The English name is the HA name, unless the HA name itself is in a tagged
-language, in which case it is the first untagged alias.
+The agent itself always works with the **HA name**, whatever the user typed:
+it is the name its tools look rooms and devices up by.
 
 In practice:
 
-- Put the **English** name in the HA name field, or add an English alias.
-- Make the **dictionary form** of each native name the alphabetically first
-  alias for its language, or accept that a reply may use another of your
-  forms. (A reply sentence is built around the name, so the dictionary form
-  usually reads best.)
+- If the HA name is in English, English replies read naturally. If it is in
+  your language, English replies use it as-is.
 - A native name in plain Latin letters (like `Wohnzimmer`) cannot be tagged:
-  it is masked, but replies in that language use the English name. To have
+  it is masked, but replies in that language use the HA name. To have
   replies use it instead, make it the HA name. It then becomes the name in
   every reply, English ones included.
 
@@ -102,6 +99,10 @@ In practice:
 
 - Names shorter than 3 characters (`TV`, `AC`): too likely to match ordinary
   text. Give the entity a longer alias if you need it protected.
+- Entities with a one-word name and no aliases (`Home`, `Sun`, `Time`): these
+  are ordinary words in replies. Add any alias to an entity to have it
+  protected. Areas are always included.
+- A name inside an entity_id (`kitchen` in `light.kitchen`).
 - Diagnostic and configuration entities, and disabled or hidden ones.
 - Entities whose name is just their entity_id.
 
