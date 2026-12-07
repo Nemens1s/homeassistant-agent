@@ -16,8 +16,9 @@ an `=`:
   ({area}, {brightness}, …), any other value is passed as is.
 
 A field whose slot the match did not fill makes the rule not apply. A match
-fires only when exactly one rule applies. Never raises: a malformed clause
-is logged and skipped.
+fires only when exactly one rule applies. Never raises: a clause with no
+intent name is logged and skipped; one with a malformed value, or fields
+the action does not take, is logged and never fires.
 """
 
 from __future__ import annotations
@@ -37,6 +38,9 @@ _CLAUSE_RE = re.compile(
     re.escape(INTENT_MARKER) + r"\s*(Hass\w+)((?:\s+[\w-]+=\S+)*)"
 )
 _PAIR_RE = re.compile(r"([\w-]+)=(\S+)")
+# Sentence punctuation after a value ("room={area}.") is not part of it.
+_TRAILING_PUNCTUATION = ".,;:!?"
+_SLOT_NAME_RE = re.compile(r"^\w+$")
 # What strip_intent_clauses removes: the marker and its whole clause, even a
 # malformed one (no Hass… name), so none of it reaches Needle.
 _STRIP_RE = re.compile(re.escape(INTENT_MARKER) + r"\s*\S*((?:\s+[\w-]+=\S+)*)")
@@ -49,6 +53,9 @@ class MappingRule:
     domain: str | None = None
     name: str | None = None
     params: dict = field(default_factory=dict)
+    # Why this rule may not fire ("" = it may). Such a rule still counts when
+    # deciding whether a match is ambiguous.
+    problem: str = ""
 
 
 @dataclass(frozen=True)
@@ -70,19 +77,47 @@ def parse_intent_clauses(description: str, action: str) -> list[MappingRule]:
         domain = None
         name = None
         params = {}
+        problem = ""
         for key, value in _PAIR_RE.findall(clause.group(2)):
+            value = value.rstrip(_TRAILING_PUNCTUATION)
+            if "{" in value or "}" in value:
+                placeholder = _PLACEHOLDER_RE.match(value)
+                if placeholder is None or not _SLOT_NAME_RE.match(placeholder.group(1)):
+                    problem = f"malformed value {key}={value}"
             if key == "domain":
                 domain = value
             elif key == "name":
                 name = value.lower()
             else:
                 params[key] = value
-        rules.append(MappingRule(intent=clause.group(1), action=action,
-                                 domain=domain, name=name, params=params))
+        if problem:
+            log.warning("hassil: %s: %s clause %s has a %s; it will not fire",
+                        action, INTENT_MARKER, clause.group(1), problem)
+        rules.append(MappingRule(intent=clause.group(1), action=action, domain=domain,
+                                 name=name, params=params, problem=problem))
     if found < description.count(INTENT_MARKER):
         log.warning("hassil: %s has an %s clause without a Hass… intent name; skipped",
                     action, INTENT_MARKER)
     return rules
+
+
+def check_fields(rule: MappingRule, parameters: dict) -> str:
+    """Why *rule* cannot run against an action that takes *parameters* (the
+    menu's JSON-schema of its fields; automations take none), or ""."""
+    declared = set((parameters or {}).get("properties") or {})
+    unknown = []
+    for key in rule.params:
+        if key not in declared:
+            unknown.append(key)
+    if unknown:
+        return "unknown field(s) " + ", ".join(sorted(unknown))
+    missing = []
+    for key in (parameters or {}).get("required") or []:
+        if key not in rule.params:
+            missing.append(key)
+    if missing:
+        return "missing required field(s) " + ", ".join(sorted(missing))
+    return ""
 
 
 def strip_intent_clauses(description: str) -> str:

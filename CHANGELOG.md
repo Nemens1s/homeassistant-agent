@@ -19,6 +19,12 @@ minor/major version set by hand in `pyproject.toml` + `config.yaml`
   come from the HA registries. No config file. Guide:
   `docs/template-commands.md`. Telemetry path: `hassil`.
 
+### Changed
+
+- `trigger_action` refuses an `ai_*` automation that is turned off in Home
+  Assistant (`action_disabled`). HA's `automation.trigger` runs it anyway,
+  so a disabled automation could still be fired by the agent before.
+
 ## 0.5.4
 
 ### Changed

@@ -405,6 +405,7 @@ async def test_glossary_refresh_task_swaps_the_glossary(monkeypatch):
     monkeypatch.setattr(main, "load_glossary", fake_load)
     monkeypatch.setattr(main, "_GLOSSARY_RETRY_SECONDS", 0)
     monkeypatch.setattr(main, "_GLOSSARY_REFRESH_SECONDS", 0)
+    monkeypatch.setattr(main, "ws_is_ready", lambda ws: True)
     adapter = Adapter()
     task = asyncio.create_task(main._refresh_glossary_forever(adapter, None, None, ["en"]))
     for _ in range(20):
@@ -436,6 +437,7 @@ async def test_glossary_refresh_logs_a_repeated_failure_once(monkeypatch, caplog
 
     monkeypatch.setattr(main, "load_glossary", failing_load)
     monkeypatch.setattr(main, "_GLOSSARY_RETRY_SECONDS", 0)
+    monkeypatch.setattr(main, "ws_is_ready", lambda ws: True)
     with caplog.at_level("WARNING", logger=main.log.name):
         task = asyncio.create_task(main._refresh_glossary_forever(Adapter(), None, None, ["en"]))
         for _ in range(20):
@@ -445,3 +447,30 @@ async def test_glossary_refresh_logs_a_repeated_failure_once(monkeypatch, caplog
         task.cancel()
     assert len(calls) >= 3
     assert caplog.text.count("glossary refresh failed") == 1
+
+
+async def test_glossary_refresh_makes_no_requests_while_the_websocket_is_down(monkeypatch):
+    import asyncio
+
+    from app import main
+
+    calls = []
+
+    class Rest:
+        async def list_states(self):
+            calls.append("list_states")
+            return []
+
+    async def load(*args, **kwargs):
+        calls.append("load_glossary")
+
+    class Adapter:
+        enabled = True
+
+    monkeypatch.setattr(main, "load_glossary", load)
+    monkeypatch.setattr(main, "_GLOSSARY_RETRY_SECONDS", 0)
+    task = asyncio.create_task(main._refresh_glossary_forever(
+        Adapter(), None, Rest(), ["en"], hassil=object()))
+    await asyncio.sleep(0.05)
+    task.cancel()
+    assert calls == []

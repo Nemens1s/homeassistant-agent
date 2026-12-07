@@ -26,6 +26,12 @@ async def handler(params: Params, ctx) -> ToolResult:
         return error
 
     if entity_id.startswith("automation."):
+        # HA runs automation.trigger even on an automation turned off in the
+        # UI; off means the user does not want it run, by any path.
+        current = await ctx.rest.get_state(entity_id)
+        if current.get("state") == "off":
+            return ToolResult.error(
+                "action_disabled", f"{entity_id} is turned off in Home Assistant.")
         await ctx.rest.call_service("automation", "trigger", entity_id)
     else:
         object_id = entity_id.split(".", 1)[1]

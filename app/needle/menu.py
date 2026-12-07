@@ -215,3 +215,18 @@ class MenuProvider:
         self._cached = menu
         self._fetched_at = now
         return menu
+
+
+def every_action(description: str) -> bool:
+    """An opt-in that takes every action, whatever its description says."""
+    return True
+
+
+def every_action_menu(rest, ws, notify_action: str, prefixes, ttl_s: int,
+                      skip_disabled: bool) -> MenuProvider:
+    """Every ai_* action under *prefixes* except the notify script (that one
+    is notify_user's), with its HA description and fields. Shared by the
+    strict action matcher and the HassIL tier."""
+    return MenuProvider(rest, ttl_s=ttl_s, prefixes=prefixes, ws=ws,
+                        exclude=(notify_action,), opt_in=every_action,
+                        skip_disabled=skip_disabled)

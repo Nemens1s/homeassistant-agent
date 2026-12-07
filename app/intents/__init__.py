@@ -4,10 +4,12 @@ translation or model. Design: docs/superpowers/specs/2026-12-02-hassil-tier-desi
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 
 from app.constants import AI_AUTOMATION_PREFIX, AI_SCRIPT_PREFIX
 from app.degraded.formatters import display_action_name
 from app.i18n.glossary_source import friendly_names
+from app.intents.mapping import check_fields
 from app.intents.matcher import HassilMatch, HassilMatcher
 
 log = logging.getLogger("agent.intents")
@@ -46,20 +48,17 @@ def build_hassil_matcher(settings) -> HassilMatcher | None:
     return HassilMatcher(languages)
 
 
-def _every_action(description: str) -> bool:
-    return True
-
-
 def build_menu_provider(rest, ws, notify_action: str = ""):
     """Reads every ai_* action with its HA description (where the INTENT:
     clauses are). Disabled automations stay on it: their rules still count
     when deciding whether a match is ambiguous; refresh_actions keeps them
     from firing."""
     # Imported here: app.needle.menu imports app.intents.mapping.
-    from app.needle.menu import MenuProvider
+    from app.needle.menu import every_action_menu
 
-    return MenuProvider(rest, ttl_s=0, prefixes=(AI_AUTOMATION_PREFIX, AI_SCRIPT_PREFIX),
-                        ws=ws, exclude=(notify_action,), opt_in=_every_action)
+    return every_action_menu(rest, ws, notify_action,
+                             prefixes=(AI_AUTOMATION_PREFIX, AI_SCRIPT_PREFIX),
+                             ttl_s=0, skip_disabled=False)
 
 
 def _turned_off(states: list[dict]) -> set[str]:
@@ -80,10 +79,21 @@ async def refresh_actions(matcher: HassilMatcher, menu_provider, states: list[di
     off = _turned_off(states)
     rules = []
     actions = {}
+    problems = set()
     for item in menu.items:
-        rules.extend(item.intents)
+        for rule in item.intents:
+            # A rule the action cannot take (a field on an automation, a
+            # misspelled script field) never fires: the user would get an
+            # error instead of the agent. It still counts for ambiguity.
+            problem = rule.problem or check_fields(rule, item.parameters)
+            if problem and not rule.problem:
+                rule = replace(rule, problem=problem)
+            if problem:
+                problems.add(f"{rule.action} {rule.intent}: {problem}")
+            rules.append(rule)
         if item.entity_id not in off:
             actions[item.entity_id] = display_action_name(item.name, item.entity_id)
+    matcher.report_problems(problems)
     matcher.set_menu(rules, actions)
 
 

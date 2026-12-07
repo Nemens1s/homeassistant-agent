@@ -476,7 +476,7 @@ async def _run_cases(settings, ctx, max_tier, verbose, save_results,
         if verbose:
             start = time.monotonic()
             if hit is not None:
-                trace = await _agent_trace(settings, ctx, enabled, hit.english_text(),
+                trace = await _agent_trace(settings, ctx, enabled, hit.english,
                                            {HASSIL_CALL_KEY: hit.as_call()})
             else:
                 trace = await _agent_trace(settings, ctx, enabled, case["prompt"])

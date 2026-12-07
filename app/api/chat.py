@@ -141,7 +141,7 @@ class ChatTurn:
         A HassIL match on the user's own words skips translation."""
         if await self._match_hassil():
             self.inbound = Inbound(
-                english_text=self.hassil.english_text(),
+                english_text=self.hassil.english,
                 language=self.hassil.language,
                 confidence=1.0,
                 original_text=self._req.message,

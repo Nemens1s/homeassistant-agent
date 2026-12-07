@@ -35,7 +35,7 @@ from app.degraded.router import CommandRouter
 from app.events.listener import EventListener
 from app.events.runner import EventRunner
 from app.ha.rest import RestClient
-from app.ha.websocket import WebSocketClient
+from app.ha.websocket import WebSocketClient, ws_is_ready
 from app.health import DOWN, UNKNOWN, ServiceHealth
 from app.i18n import build_language_adapter
 from app.i18n.glossary_source import load_glossary
@@ -77,6 +77,11 @@ async def _refresh_glossary_forever(language, ws, rest, languages,
     if hassil is not None:
         menu_provider = build_menu_provider(rest, ws, notify_action)
     while True:
+        # Nothing below can finish without the websocket (the glossary needs
+        # the registries); skip the REST reads until it is back.
+        if not ws_is_ready(ws):
+            await asyncio.sleep(_GLOSSARY_RETRY_SECONDS)
+            continue
         try:
             states = None
             entity_ids = None

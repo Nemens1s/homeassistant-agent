@@ -39,7 +39,9 @@ used: it bypasses the gate, the audit log and the agent's telemetry.
   to its friendly name), so "turn on the dishwasher" with no rule does not
   match. The request's area (from Assist's device) is passed as hassil's
   intent context, so "turn off the lights" acts on the room the speaker is in.
-- **Refresh.** Every 5 minutes, with the glossary: one REST state list
+- **Refresh.** Every 5 minutes, with the glossary (skipped without a
+  request while the websocket is down); the rules and the actions that may
+  fire are swapped in as one pair: one REST state list
   feeds the action menu (and its `INTENT:` rules) and the glossary. Nothing
   fires before the first read. An automation turned off in HA keeps its
   rules (they still make a match ambiguous) but never fires. The log lists
@@ -81,10 +83,18 @@ an English reply tagged with that language and no record of what was said.
   even when one points at an action that is off). When
   several configured languages match and disagree on the call, nothing
   fires.
-- **STT errors.** HassIL has no fuzzy slot matching. On a miss, a
-  conservative `difflib` pass looks for one word span that is close (ratio ≥
-  0.85) to exactly one known name; it is replaced and the match retried
-  once. Two or more candidate corrections → no correction.
+- **One thing named.** Every whole-template match hassil finds
+  (`recognize_all`) must resolve to the same call; two entities or areas
+  sharing a name or alias fall through.
+- **Rules that cannot run.** A clause with a malformed value, or fields the
+  action does not take (checked against its HA fields when the menu is
+  read), is logged once and never fires; it still counts for ambiguity.
+  `trigger_action` itself refuses an automation turned off in HA.
+- **STT errors.** HassIL has no fuzzy slot matching. On a miss, only the
+  spans hassil reports it could not fill an `area`/`name` slot with are
+  candidates; one of ≥ 5 letters close (ratio ≥ 0.85) to exactly one known
+  name is replaced and the match retried once. Ordinary words of the
+  sentence ("all" vs a room "Hall") are never touched.
 
 ## Telemetry
 

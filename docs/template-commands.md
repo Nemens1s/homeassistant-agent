@@ -46,6 +46,11 @@ The line is the marker `INTENT:`, a Home Assistant intent name, then
 | `name=vacuum.robot` | Only when the sentence names this entity. Only entities named in some `INTENT:` line can be matched by name. |
 | any other `field=value` | A script field. `{area}` is the matched room's area id, `{brightness}` the matched percentage; anything else is passed as written. |
 
+Punctuation right after a value (`room={area}.`) is ignored. A line with a
+malformed value (`room={area`), or with fields the action does not take (a
+misspelled script field, or any field on an automation, which takes none), is
+reported in the add-on log and never runs.
+
 A description can carry several `INTENT:` lines (one per command the action
 answers). The lines are for the agent only: they are removed before the
 description reaches the fast path. Gosling re-reads the descriptions every 5
@@ -75,11 +80,15 @@ language, is in the
 - Exactly one `INTENT:` line may apply. If two do, nothing runs and the agent
   handles the message. A turned-off automation still counts here (so it can
   make a sentence ambiguous), but it never runs.
+- The sentence must name one thing. If two devices (or two rooms) share a
+  name or alias, nothing runs and the agent handles the message.
 - Every `{slot}` in the line must be filled. "Turn off the lights" with no
   room works from a voice satellite (its area is used) and falls through from
   the chat UI.
-- A slightly misheard device or room name ("roborok") is corrected when it is
-  close to exactly one known name.
+- A slightly misheard device or room name ("roborok", "bedrom") is corrected
+  when it is close to exactly one known name. Only the words where the
+  template expects a name are corrected, and only words of five letters or
+  more, so "turn off all lights" never becomes "turn off hall lights".
 
 Anything else goes on to the fast path and the LLM as usual.
 

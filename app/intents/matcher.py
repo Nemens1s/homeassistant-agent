@@ -19,7 +19,7 @@ import difflib
 import logging
 from dataclasses import dataclass, field
 
-from hassil import Intents, TextSlotList, recognize_best
+from hassil import Intents, TextSlotList, recognize_all
 from home_assistant_intents import get_intents
 
 from app.intents.mapping import MappingRule, Resolved, resolve, slot_value
@@ -28,10 +28,13 @@ log = logging.getLogger("agent.intents")
 
 # Slot lists the templates reference that this home does not fill.
 _EMPTY_LISTS = ("floor",)
-# A mis-heard word span is corrected only when it is this close to a name.
+# A mis-heard name is corrected only when it is this close to a known one...
 FUZZY_CUTOFF = 0.85
-# Longest name, in words, the correction looks for.
-_MAX_NAME_WORDS = 4
+# ...and at least this long: short words ("all") sit close to short names
+# ("Hall") and are ordinary words, not mis-heard names.
+_MIN_CORRECTED_LENGTH = 5
+# Slots whose unmatched text the correction may replace.
+_CORRECTABLE_SLOTS = ("area", "name")
 
 
 @dataclass(frozen=True)
@@ -45,12 +48,9 @@ class HassilMatch:
     params: dict
     name: str = ""
 
-    # The English sentence the agent's history stores for a non-English
-    # match (an English one keeps the user's own words).
+    # The English sentence the agent's history stores: the user's own words
+    # for an English match, else a plain English rewording.
     english: str = ""
-
-    def english_text(self) -> str:
-        return self.english
 
     def as_call(self) -> dict:
         return {"entity_id": self.entity_id, "params": dict(self.params),
@@ -145,35 +145,48 @@ def english_rewording(intent: str, slots: dict, names: dict[str, str]) -> str:
         return f"{_intent_words(intent)} {target}"
 
 
-def _correct(text: str, spellings: set[str]) -> str | None:
-    """*text* with one mis-heard word span replaced by the one name it is
-    close to; None when there is no such span or more than one."""
-    words = text.split()
+def _correct(text: str, unmatched: set[str], spellings: set[str]) -> str | None:
+    """*text* with one mis-heard name replaced by the one known name it is
+    close to; None when there is no such name or more than one.
+
+    Only a span hassil itself left unmatched in a slot (*unmatched*) is a
+    candidate, never an ordinary word of the sentence."""
     candidates = []
-    for size in range(1, _MAX_NAME_WORDS + 1):
-        for start in range(0, len(words) - size + 1):
-            span = " ".join(words[start:start + size]).lower()
-            if span in spellings:
-                continue
-            close = difflib.get_close_matches(span, spellings, n=2, cutoff=FUZZY_CUTOFF)
-            if len(close) != 1:
-                continue
-            candidates.append((start, size, close[0]))
-    if len(candidates) != 1:
+    for span in unmatched:
+        if len(span) < _MIN_CORRECTED_LENGTH or span in spellings:
+            continue
+        close = difflib.get_close_matches(span, spellings, n=2, cutoff=FUZZY_CUTOFF)
+        if len(close) == 1:
+            candidates.append((span, close[0]))
+    if not candidates:
         return None
-    start, size, name = candidates[0]
-    return " ".join(words[:start] + [name] + words[start + size:])
+    # Hassil reports overlapping spans for one word ("bedrom", "the bedrom");
+    # they must all point at the same name, and the shortest is replaced.
+    name = candidates[0][1]
+    span = candidates[0][0]
+    for candidate_span, candidate_name in candidates[1:]:
+        if candidate_name != name:
+            return None
+        if len(candidate_span) < len(span):
+            span = candidate_span
+    lowered = text.lower()
+    start = lowered.find(span)
+    if start < 0:
+        return None
+    return text[:start] + name + text[start + len(span):]
 
 
 class HassilMatcher:
     def __init__(self, languages: list[str]) -> None:
         # Every rule the ai_* descriptions declare, and the actions that may
-        # fire now (entity_id -> display name). Nothing fires before set_menu.
-        self._rules: list[MappingRule] = []
-        self._action_names: dict[str, str] = {}
+        # fire now (entity_id -> display name), as one pair: a match running
+        # in a worker thread reads both from the same refresh. Nothing fires
+        # before set_menu.
+        self._menu: tuple[tuple[MappingRule, ...], dict[str, str]] = ((), {})
         self._wanted: frozenset[str] = frozenset()
         self._english_names: dict[str, str] = {}
         self._unnamed: set[str] | None = None
+        self._problems: set[str] = set()
         self._languages: dict[str, _Language] = {}
         for language in languages:
             if language in self._languages:
@@ -197,10 +210,17 @@ class HassilMatcher:
     def named_entities(self) -> set[str]:
         """The entity ids some rule names; the only ones matchable by name."""
         named = set()
-        for rule in self._rules:
+        for rule in self._menu[0]:
             if rule.name:
                 named.add(rule.name)
         return named
+
+    def report_problems(self, problems: set[str]) -> None:
+        """Log the rules that cannot fire, once per change of the set."""
+        if problems and problems != self._problems:
+            log.warning("hassil: INTENT: rules that will not fire: %s",
+                        "; ".join(sorted(problems)))
+        self._problems = set(problems)
 
     def set_menu(self, rules: list[MappingRule], actions: dict[str, str]) -> None:
         """The rules every ai_* description declares, and the actions that may
@@ -218,8 +238,8 @@ class HassilMatcher:
         if wanted != self._wanted:
             self._load(wanted)
             self._wanted = wanted
-        self._rules = list(rules)
-        self._action_names = dict(actions)
+        # One assignment: a match in flight sees the old pair or the new one.
+        self._menu = (tuple(rules), dict(actions))
 
     def _load(self, wanted: frozenset[str]) -> None:
         loaded = []
@@ -292,7 +312,8 @@ class HassilMatcher:
               area_name: str | None = None) -> HassilMatch | None:
         """The one action *text* asks for, in whichever configured language
         it is in; None when nothing (or more than one thing) matches."""
-        if not text or not text.strip() or not self._action_names:
+        rules, actions = self._menu
+        if not text or not text.strip() or not actions:
             return None
         context = None
         if area_id and area_name:
@@ -302,7 +323,7 @@ class HassilMatcher:
             if state.intents is None:
                 continue
             try:
-                hit = self._match_language(text, language, state, context)
+                hit = self._match_language(text, language, state, context, rules, actions)
             except Exception:
                 log.warning("hassil: matching failed (%s)", language, exc_info=True)
                 hit = None
@@ -317,15 +338,18 @@ class HassilMatcher:
                 return None
         return first
 
-    def _match_language(self, text, language, state, context) -> HassilMatch | None:
-        resolved = self._recognize(text, language, state, context)
+    def _match_language(self, text, language, state, context, rules, actions):
+        resolved = self._recognize(text, language, state, context, rules)
         if resolved is None:
-            corrected = _correct(text, state.spellings)
+            corrected = _correct(text, self._unmatched(text, language, state, context),
+                                 state.spellings)
             if corrected is not None:
-                resolved = self._recognize(corrected, language, state, context)
+                resolved = self._recognize(corrected, language, state, context, rules)
         if resolved is None:
             return None
         intent, slots, found = resolved
+        if found.rule.problem or found.rule.action not in actions:
+            return None
         if language == "en":
             english = text
         else:
@@ -336,25 +360,49 @@ class HassilMatcher:
             slots=slots,
             entity_id=found.rule.action,
             params=found.params,
-            name=self._action_names.get(found.rule.action, ""),
+            name=actions.get(found.rule.action, ""),
             english=english,
         )
 
-    def _recognize(self, text, language, state, context) -> tuple[str, dict, Resolved] | None:
-        result = recognize_best(
-            text, state.intents, slot_lists=state.slot_lists,
-            intent_context=context, language=language,
-        )
-        if result is None or result.unmatched_entities:
-            return None
-        slots = {}
-        for key, entity in result.entities.items():
-            slots[key] = entity.value
-        # A name-only match has no domain slot; the entity's domain is it.
-        name = slots.get("name")
-        if isinstance(name, str) and "." in name and "domain" not in slots:
-            slots["domain"] = name.split(".", 1)[0]
-        found = resolve(self._rules, result.intent.name, slots)
-        if found is None or found.rule.action not in self._action_names:
-            return None
-        return result.intent.name, slots, found
+    def _recognize(self, text, language, state, context, rules):
+        """(intent, slots, resolved) when every whole-template match of
+        *text* resolves to one and the same call; None when there is none,
+        or two (two entities or areas sharing a name, two rules)."""
+        chosen = None
+        for result in recognize_all(text, state.intents, slot_lists=state.slot_lists,
+                                    intent_context=context, language=language):
+            if result.unmatched_entities:
+                continue
+            slots = {}
+            for key, entity in result.entities.items():
+                slots[key] = entity.value
+            # A name-only match has no domain slot; the entity's domain is it.
+            name = slots.get("name")
+            if isinstance(name, str) and "." in name and "domain" not in slots:
+                slots["domain"] = name.split(".", 1)[0]
+            found = resolve(list(rules), result.intent.name, slots)
+            if found is None:
+                continue
+            if chosen is None:
+                chosen = (result.intent.name, slots, found)
+                continue
+            previous = chosen[2]
+            if (found.rule.action, found.params) != (previous.rule.action, previous.params):
+                return None
+        return chosen
+
+    def _unmatched(self, text, language, state, context) -> set[str]:
+        """The lowercased spans hassil could not fill an area or name slot
+        with, from templates that otherwise match: the only candidates for a
+        mis-heard name."""
+        spans = set()
+        for result in recognize_all(text, state.intents, slot_lists=state.slot_lists,
+                                    intent_context=context, language=language,
+                                    allow_unmatched_entities=True):
+            for entity in result.unmatched_entities_list:
+                if entity.name not in _CORRECTABLE_SLOTS:
+                    continue
+                span = " ".join(entity.text.split()).lower()
+                if span:
+                    spans.add(span)
+        return spans
