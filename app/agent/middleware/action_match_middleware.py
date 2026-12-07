@@ -48,8 +48,10 @@ class ActionRowsProvider:
     MenuProvider of every action. The menu provider owns the TTL cache; this
     adds a lock (one fetch at a time) and a short backoff after a failure."""
 
-    def __init__(self, menu_provider, backoff_s: float = _FAILURE_BACKOFF_S):
+    def __init__(self, menu_provider, backoff_s: float = _FAILURE_BACKOFF_S, prefixes=None):
         self._menu_provider = menu_provider
+        # A shared menu covers every ai_* action; the matcher keeps these.
+        self._prefixes = tuple(prefixes) if prefixes else None
         self._backoff_s = backoff_s
         self._failed_at: float | None = None
         self._lock = asyncio.Lock()
@@ -77,6 +79,10 @@ class ActionRowsProvider:
         self._failed_at = None
         rows = []
         for item in menu.items:
+            if not item.enabled:
+                continue
+            if self._prefixes is not None and not item.entity_id.startswith(self._prefixes):
+                continue
             rows.append({"entity_id": item.entity_id, "name": item.name,
                          "params": item.parameters, "exact_match": item.exact_match})
         return sorted_action_rows(rows)

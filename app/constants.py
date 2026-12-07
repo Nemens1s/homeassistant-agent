@@ -29,6 +29,11 @@ FAST_PATH_MARKERS: tuple[str, ...] = ("NEEDLE:", "FAST-PATH:")
 # anything whose name could also be a status question ("Garage Door Open").
 EXACT_MATCH_MARKER = "EXACT-MATCH"
 
+# An action answers a HassIL template command when its HA description has a
+# clause starting with this marker: the intent name, then key=value pairs
+# (see app/intents/mapping.py and docs/template-commands.md).
+INTENT_MARKER = "INTENT:"
+
 # Domains the REST client may write to when allow_actions is on. Writes are
 # menu-only (automation.ai_* / script.ai_*, enforced elsewhere), so this is a
 # fixed pair, not a user-configurable list.

@@ -101,6 +101,17 @@ class in `app/config.py`; in the addon container it reads
   gets an English answer). `store.py` keeps a `lang_overlay` table in the
   checkpoint DB so `/api/history` can show native text after a reload. Spec:
   `docs/superpowers/specs/2026-09-29-multilingual-language-layer-design.md`.
+- `intents/` — the HassIL tier (off by default, `hassil_enabled`). `ChatTurn`
+  matches the UNTRANSLATED message against HA's sentence templates
+  (`home-assistant-intents`, only the intents declared by `INTENT:` clauses
+  in `ai_*` descriptions, read via `MenuProvider`) for every configured
+  language (English only when the language layer is off); slot lists come
+  from the registry glossary (refreshed with it). User guide:
+  `docs/template-commands.md`. A hit resolving to exactly one rule skips lang-mt and
+  puts the call in `configurable`; `HassilMiddleware` (inside Telemetry,
+  outside ActionMatch) turns it into a synthetic `trigger_action`
+  (`gosling.path=hassil`). Whole-template matching is the deferral guard.
+  Spec: `docs/superpowers/specs/2026-12-02-hassil-tier-design.md`.
 - `skills/` — markdown playbook parser (`list_skills`/`read_skill`). Skills
   are user-supplied and off by default (`settings.skills_enabled`, default
   `False`): nothing ships in `app/skills/` — users drop their own files into

@@ -19,7 +19,7 @@ from app.agent.middleware import build_middleware
 from app.agent.middleware.action_match_middleware import ActionRowsProvider
 from app.config import Settings
 from app.constants import AI_AUTOMATION_PREFIX_ACTION, AI_SCRIPT_PREFIX_ACTION
-from app.needle.menu import MenuProvider
+from app.needle.menu import MenuProvider, every_action_menu
 from app.skills import list_skills
 from app.telemetry.snapshots import register_prompt, register_toolset
 from app.tools import registry
@@ -41,7 +41,7 @@ _PER_CALL_LINES_ALLOWANCE = 60
 _PER_WATCHED_ENTITY_TOKENS = 20
 WATCHED_ENTITIES_CAP = 30
 
-_ACTION_ROWS_TTL_S = 60  # how long the EXACT-MATCH action list is cached
+_ACTION_ROWS_TTL_S = 60  # how long the EXACT-MATCH action list is cached (own menu only)
 
 # Code-owned base prompt. Action/scheduling guidance is added conditionally
 # below (ACTIONS, DOING THINGS LATER) rather than stated here, so a read-only
@@ -228,24 +228,21 @@ def _register_snapshots(conn, base_prompt: str, tools) -> None:
         log.warning("telemetry: snapshot registration failed (non-fatal)", exc_info=True)
 
 
-def _every_action(description: str) -> bool:
-    # The matcher must see unflagged actions too: a flagged action may only
-    # win when no better unflagged one exists.
-    return True
-
-
 def _action_rows_provider(ctx: ToolContext, tools) -> ActionRowsProvider | None:
     """Every action, each marked whether it carries EXACT-MATCH, for the
     strict action matcher; or None when this agent cannot trigger actions."""
     if "trigger_action" not in tool_names(tools):
         return None
-    menu_provider = MenuProvider(
-        ctx.rest, ttl_s=_ACTION_ROWS_TTL_S,
-        prefixes=(AI_AUTOMATION_PREFIX_ACTION, AI_SCRIPT_PREFIX_ACTION),
-        ws=ctx.ws, exclude=(ctx.settings.notify_action,), opt_in=_every_action,
-        skip_disabled=True,
-    )
-    return ActionRowsProvider(menu_provider)
+    # Every action, flagged or not: a flagged action may only win when no
+    # better unflagged one exists.
+    prefixes = (AI_AUTOMATION_PREFIX_ACTION, AI_SCRIPT_PREFIX_ACTION)
+    menu_provider = ctx.action_menu
+    if menu_provider is None:
+        menu_provider = every_action_menu(
+            ctx.rest, ctx.ws, ctx.settings.notify_action, prefixes=prefixes,
+            ttl_s=_ACTION_ROWS_TTL_S, skip_disabled=True,
+        )
+    return ActionRowsProvider(menu_provider, prefixes=prefixes)
 
 
 def history_budget(settings: Settings, base_prompt: str, tools) -> int:
@@ -320,6 +317,7 @@ def build_agent(
             fast_path_health=fast_path_health,
             ws=ctx.ws,
             action_rows=_action_rows_provider(ctx, tools),
+            enabled_tools=tool_names(tools),
         ),
         checkpointer=checkpointer or BoundedMemorySaver(),
     )

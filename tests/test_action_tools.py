@@ -102,3 +102,12 @@ async def test_trigger_action_rejects_non_ai_script():
         defn.params_model(entity_id="script.backup"), _ctx(rest))
     assert result.error_code == "not_ai_controllable"
     assert rest.calls == []
+
+
+async def test_trigger_action_refuses_an_automation_turned_off():
+    rest = FakeRest()
+    rest.state = dict(rest.state, state="off")
+    defn = registry.get("trigger_action")
+    result = await defn.handler(defn.params_model(entity_id="automation.ai_night"), _ctx(rest))
+    assert result.error_code == "action_disabled"
+    assert rest.calls == []

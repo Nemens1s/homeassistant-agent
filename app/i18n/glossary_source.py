@@ -164,6 +164,19 @@ def _sorted_aliases(aliases) -> list[str]:
     return sorted(kept, key=str.lower)
 
 
+def friendly_names(states: list[dict]) -> dict[str, str]:
+    """{entity_id: friendly_name} from a REST state list."""
+    friendly: dict[str, str] = {}
+    for state in states or []:
+        if not isinstance(state, dict):
+            continue
+        entity_id = state.get("entity_id")
+        name = (state.get("attributes") or {}).get("friendly_name")
+        if entity_id and isinstance(name, str):
+            friendly[entity_id] = name
+    return friendly
+
+
 def build_glossary(
     areas: list[dict],
     entities: list[dict],
@@ -189,14 +202,7 @@ def build_glossary(
         if entry is not None:
             entries.append(entry)
 
-    friendly: dict[str, str] = {}
-    for state in states or []:
-        if not isinstance(state, dict):
-            continue
-        entity_id = state.get("entity_id")
-        name = (state.get("attributes") or {}).get("friendly_name")
-        if entity_id and isinstance(name, str):
-            friendly[entity_id] = name
+    friendly = friendly_names(states)
 
     registered = set()
     for registry_entry in entities or []:
@@ -259,14 +265,31 @@ async def _entity_aliases(ws, entities: list[dict]) -> dict[str, list[str]]:
     return aliases
 
 
-async def load_glossary(ws, rest, languages: list[str]) -> Glossary | None:
+def _only(items: list[dict], entity_ids: set[str]) -> list[dict]:
+    kept = []
+    for item in items or []:
+        if isinstance(item, dict) and item.get("entity_id") in entity_ids:
+            kept.append(item)
+    return kept
+
+
+async def load_glossary(ws, rest, languages: list[str], states: list[dict] | None = None,
+                        entity_ids: set[str] | None = None) -> Glossary | None:
     """Read the registries and build a glossary; None while the websocket is
-    not connected. Read errors propagate: the refresh loop logs each distinct
-    one once and keeps the current glossary (fail open)."""
+    not connected. *states* is a REST state list the caller already has
+    (fetched here when None). *entity_ids*, when given, limits the entities
+    to those (areas are always all), so a caller that needs only a few names
+    skips the alias requests for the rest. Read errors propagate: the
+    refresh loop logs each distinct one once and keeps the current glossary
+    (fail open)."""
     if not ws_is_ready(ws):
         return None
     areas = await ws.request_cached("config/area_registry/list")
     entities = await ws.request_cached("config/entity_registry/list")
+    if states is None:
+        states = await rest.list_states()
+    if entity_ids is not None:
+        entities = _only(entities, entity_ids)
+        states = _only(states, entity_ids)
     aliases = await _entity_aliases(ws, entities)
-    states = await rest.list_states()
     return build_glossary(areas, entities, states, languages, entity_aliases=aliases)

@@ -24,6 +24,10 @@ class ToolContext:
     audit: Any = None
     notes: Any = None  # NoteStore | None — None when the note store is unavailable
     lang: Any = field(default_factory=NoopLanguageAdapter)  # fail-open translation for harness text
+    # MenuProvider of every ai_* action (disabled automations included,
+    # marked), shared by the strict action matcher and the HassIL tier so
+    # each action's config is read once. None: each builds its own.
+    action_menu: Any = None
 
     def __post_init__(self) -> None:
         if self.skills_dir is None:

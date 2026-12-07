@@ -6,6 +6,27 @@ produces: the next patch by default (the bump workflow sets it), or a
 minor/major version set by hand in `pyproject.toml` + `config.yaml`
 (the workflow then leaves it alone).
 
+## 0.5.5
+
+### Added
+
+- Template commands (HassIL tier, `hassil_enabled`, off by default): common
+  commands are matched against Home Assistant's own sentence templates in
+  the user's own words (English, plus every configured language when the
+  language layer is on), before any
+  translation, Needle or LLM call. An `ai_*` script or automation declares
+  the commands it answers with `INTENT:` lines in its HA description; a
+  match runs it through the usual gate and audit log. Room and device names
+  come from the HA registries. No config file. Guide:
+  `docs/template-commands.md`. Telemetry path: `hassil`.
+
+### Changed
+
+- The agent refuses to run or schedule an `ai_*` automation that is turned
+  off in Home Assistant (`action_disabled`, naming it by its friendly name).
+  HA's `automation.trigger` runs it anyway, so a disabled automation could
+  still be fired by the agent before.
+
 ## 0.5.4
 
 ### Changed

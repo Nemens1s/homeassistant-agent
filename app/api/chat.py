@@ -21,11 +21,17 @@ from pydantic import BaseModel
 from app.agent.history import close_dangling_turn, close_stopped_turn, ran_action_this_turn
 from app.agent.llm_health import is_llm_outage
 from app.agent.middleware.telemetry_middleware import first_step_path
-from app.agent.run_scope import RequestFacts, facts_configurable, scope_configurable
+from app.agent.run_scope import (
+    HASSIL_CALL_KEY,
+    RequestFacts,
+    facts_configurable,
+    scope_configurable,
+)
 from app.agent.streaming import stream_events
 from app.degraded import Reply
 from app.degraded.router import CommandRouter, offline_message
-from app.i18n import set_language_attributes
+from app.i18n import Inbound, set_language_attributes
+from app.intents import hassil_runs
 from app.telemetry import conventions as C
 from app.telemetry.setup import get_tracer
 from app.tools.helpers.request_context import resolve_request_facts
@@ -104,6 +110,7 @@ class ChatTurn:
         self._language = state.language
         self.inbound = None
         self.facts = RequestFacts()
+        self.hassil = None
         trace_id = span.get_span_context().trace_id
         self.request_id = format(trace_id, "032x") if trace_id else None
 
@@ -130,11 +137,23 @@ class ChatTurn:
         return reply
 
     async def translate_in(self) -> str:
-        """Translate the user's message; everything after this is English."""
-        # resolve_context() runs first: the speaker is the language prior.
-        self.inbound = await self._language.inbound(
-            self._req.message, self._req.thread_id, self.facts.person_entity_id
-        )
+        """Translate the user's message; everything after this is English.
+        A HassIL match on the user's own words skips translation."""
+        if await self._match_hassil():
+            self.inbound = Inbound(
+                english_text=self.hassil.english,
+                language=self.hassil.language,
+                confidence=1.0,
+                original_text=self._req.message,
+                translated=False,
+                source="hassil",
+            )
+            self._language.remember_language(self._req.thread_id, self.hassil.language)
+        else:
+            # resolve_context() runs first: the speaker is the language prior.
+            self.inbound = await self._language.inbound(
+                self._req.message, self._req.thread_id, self.facts.person_entity_id
+            )
         set_language_attributes(self._span, self._language, self.inbound)
         # gosling.input.text is the English text the agent saw; the original
         # lives under gosling.lang.original_text.
@@ -144,6 +163,34 @@ class ChatTurn:
             C.GOSLING_CHANNEL: self._channel,
         })
         return self.inbound.english_text
+
+    async def _match_hassil(self) -> bool:
+        """Match the untranslated message against the HassIL templates.
+        Fails open: any error is a miss and the turn goes on as usual."""
+        matcher = getattr(self._state, "hassil", None)
+        if matcher is None:
+            return False
+        # The same predicate decides whether the agent carries the middleware
+        # that runs a matched call.
+        if not hassil_runs(self._state.settings, getattr(self._state, "enabled_tools", None)):
+            return False
+        try:
+            # Matching costs tens of milliseconds on a long miss; keep it off
+            # the event loop.
+            self.hassil = await asyncio.to_thread(
+                matcher.match, self._req.message,
+                area_id=self.facts.area_id, area_name=self.facts.area_name,
+            )
+        except Exception:
+            log.warning("hassil: match failed; continuing without it", exc_info=True)
+            self.hassil = None
+        if self.hassil is None:
+            return False
+        _set_span(self._span, **{
+            C.GOSLING_HASSIL_INTENT: self.hassil.intent,
+            C.GOSLING_HASSIL_LANGUAGE: self.hassil.language,
+        })
+        return True
 
     async def resolve_context(self) -> None:
         """Resolve the forwarded ids to an area and a speaker. Fails open: a
@@ -174,6 +221,8 @@ class ChatTurn:
     def configurable(self) -> dict:
         configurable = scope_configurable(self.inbound.language)
         configurable.update(facts_configurable(self.facts))
+        if self.hassil is not None:
+            configurable[HASSIL_CALL_KEY] = self.hassil.as_call()
         return configurable
 
     async def finish(self, reply_en: str) -> tuple[str, str | None]:

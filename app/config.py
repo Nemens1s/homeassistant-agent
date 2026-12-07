@@ -118,6 +118,13 @@ class Settings(BaseSettings):
     min_confidence: float = 0.5   # below this, fall back to the thread prior
     lang_mt_timeout_s: float = 3.0
 
+    # HassIL tier: common commands matched against Home Assistant's sentence
+    # templates in the user's own words, before translation or any model.
+    # Off by default. Which ai_* action answers which intent is declared in
+    # the action's HA description (INTENT: clauses, docs/template-commands.md).
+    # Needs max_tier >= 2.
+    hassil_enabled: bool = False
+
     # Telemetry (local SQLite). Set telemetry_enabled=False to opt out.
     # telemetry_db_path: local SQLite file; empty = telemetry disabled.
     telemetry_enabled: bool = True

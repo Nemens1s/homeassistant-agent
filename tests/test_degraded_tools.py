@@ -14,7 +14,8 @@ class FakeRest:
     async def get_state(self, entity_id):
         if entity_id == "input_boolean.ai_triggered_actions":
             return {"entity_id": entity_id, "state": self.switch, "attributes": {}}
-        return {"entity_id": entity_id, "state": "off", "attributes": {}}
+        # An enabled automation (trigger_action refuses one that is off).
+        return {"entity_id": entity_id, "state": "on", "attributes": {}}
 
     async def call_service(self, domain, service, entity_id=None, data=None):
         self.calls.append((domain, service, entity_id))

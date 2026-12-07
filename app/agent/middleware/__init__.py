@@ -10,9 +10,11 @@ from app.agent.middleware.request_context_middleware import RequestContextMiddle
 from app.agent.middleware.tool_subset_middleware import ToolSubsetMiddleware
 from app.agent.middleware.action_match_middleware import ActionMatchMiddleware
 from app.agent.middleware.fast_path_middleware import ActionReplyMiddleware, FastPathMiddleware
+from app.agent.middleware.hassil_middleware import HassilMiddleware
 from app.agent.middleware.prefetch_middleware import PreFetchMiddleware
 from app.agent.middleware.watched_entities_middleware import WatchedEntitiesMiddleware
 from app.config import Settings
+from app.intents import hassil_runs
 from app.tools.adapter import LoopGuard
 
 
@@ -28,6 +30,7 @@ def build_middleware(
     fast_path_health=None,
     ws=None,
     action_rows=None,
+    enabled_tools=None,
 ) -> list[AgentMiddleware]:
     middleware: list[AgentMiddleware] = [
         ContextWindowMiddleware(base_prompt, budget),
@@ -43,6 +46,11 @@ def build_middleware(
     if telemetry_tracer is not None:
         from app.agent.middleware.telemetry_middleware import TelemetryMiddleware
         middleware.append(TelemetryMiddleware(telemetry_tracer))
+    # A HassIL match was made at the HTTP edge (on the untranslated text);
+    # this only runs the call it resolved to. The edge matches under the same
+    # predicate, so a matched call always has it.
+    if hassil_runs(settings, enabled_tools):
+        middleware.append(HassilMiddleware())
     # The strict action matcher runs just before the fast path: a message that
     # plainly names one action needs neither Needle nor the LLM.
     if action_rows is not None and settings.max_tier >= 2:

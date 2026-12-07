@@ -233,3 +233,11 @@ configuration:
       skills ship in the image. Drop markdown files into the skills folder
       (see docs/examples/skills/ for the format) and turn this on to let the
       agent load them with load_skill.
+  hassil_enabled:
+    name: Template commands (HassIL)
+    description: >-
+      Match common commands against Home Assistant's own sentence templates
+      before any translation or model call: in English, plus every language
+      listed under Languages when the language layer is on. A match runs the ai_* script or automation whose HA
+      description declares that command with an INTENT: line (see
+      docs/template-commands.md). Needs actions enabled. Off by default.

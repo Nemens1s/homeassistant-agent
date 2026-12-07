@@ -66,6 +66,9 @@ class NoopLanguageAdapter:
     async def outbound(self, reply_en: str, inbound: Inbound) -> str:
         return reply_en
 
+    def remember_language(self, thread_id: str, language: str) -> None:
+        return None
+
     async def to_english(self, text: str) -> tuple[str, str]:
         return text, "en"
 
@@ -108,6 +111,11 @@ class LanguageAdapter:
         """Swap in a rebuilt glossary. One assignment, so a request in flight
         keeps whichever glossary it read first."""
         self._glossary = glossary
+
+    def remember_language(self, thread_id: str, language: str) -> None:
+        """Record a thread's language learned without inbound() (a HassIL
+        match), so its next short message gets the right prior."""
+        self._remember_prior(thread_id, language)
 
     def _remember_prior(self, thread_id: str, language: str) -> None:
         self._priors[thread_id] = language
