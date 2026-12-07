@@ -62,7 +62,7 @@ class FakeAgent:
 
 
 def _settings(**kwargs):
-    # The tier's predicate needs actions on; the app's own matcher is None
+    # The tier's predicate needs actions on; the app's own matcher has no rules
     # (no HA to read rules from), so each test installs one.
     kwargs.setdefault("allow_actions", True)
     kwargs.setdefault("hassil_enabled", True)
