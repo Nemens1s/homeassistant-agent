@@ -197,11 +197,15 @@ def test_intent_clauses_are_read_from_a_folded_description():
     ]
 
 
-def test_a_clause_without_an_intent_name_is_skipped(caplog):
+def test_a_clause_without_an_intent_name_becomes_a_reported_problem(caplog):
     with caplog.at_level("WARNING", logger="agent.intents"):
         rules = parse_intent_clauses("INTENT: turn on lights", "script.ai_action_x")
-    assert rules == []
-    assert "script.ai_action_x" in caplog.text
+    # Parsing never logs (the menu is re-read every minute)...
+    assert caplog.text == ""
+    # ...the refresh reports the problem rule, which matches nothing.
+    assert len(rules) == 1
+    assert rules[0].intent == ""
+    assert "without a Hass" in rules[0].problem
 
 
 def test_intent_clauses_never_reach_needle():
@@ -300,10 +304,11 @@ async def test_refresh_reads_rules_from_the_ai_descriptions():
         items.append(MenuItem(entity_id=action, name="AI Action: " + MENU[action],
                               parameters={"type": "object", "properties": fields},
                               intents=tuple(rules)))
-    items.append(MenuItem(entity_id="automation.ai_all_off", name="All Off",
+    # Turned off in HA: on the shared menu, marked disabled.
+    items.append(MenuItem(entity_id="automation.ai_all_off", name="All Off", enabled=False,
                           intents=tuple(parse_intent_clauses(
                               "INTENT: HassTurnOff room={area}", "automation.ai_all_off"))))
-    states = [{"entity_id": "automation.ai_all_off", "state": "off"}]
+    states = []
     matcher = HassilMatcher(["en"])
     await refresh_actions(matcher, FakeMenuProvider(items), states)
     matcher.set_glossary(build_glossary(AREAS, ENTITIES, STATES, ["en"]))
@@ -356,12 +361,10 @@ def test_punctuation_after_a_value_is_not_part_of_it():
     assert rules[0].problem == ""
 
 
-def test_a_malformed_value_never_fires(caplog):
-    with caplog.at_level("WARNING", logger="agent.intents"):
-        rules = parse_intent_clauses("INTENT: HassTurnOn domain=light room={area",
-                                     "script.ai_action_lights_on")
+def test_a_malformed_value_never_fires():
+    rules = parse_intent_clauses("INTENT: HassTurnOn domain=light room={area",
+                                 "script.ai_action_lights_on")
     assert "malformed" in rules[0].problem
-    assert "script.ai_action_lights_on" in caplog.text
     assert _home(rules=rules).match("turn on the bedroom lights") is None
 
 
@@ -392,3 +395,56 @@ async def test_a_rule_with_fields_the_action_does_not_take_never_fires(caplog):
     assert caplog.text.count("will not fire") == 1
     assert "unknown field(s) rooom" in caplog.text
     assert "automation.ai_lights_off HassTurnOff: unknown field(s) room" in caplog.text
+
+
+# ---------- fourth review round ----------
+
+FAN_RULES = parse_intent_clauses("INTENT: HassTurnOn name=fan.bedroom_fan", "automation.ai_fan")
+FAN_MENU = {"automation.ai_fan": "Fan"}
+
+
+def _fan_home(entity_areas):
+    entities = [{"entity_id": "fan.bedroom_fan"}]
+    states = [{"entity_id": "fan.bedroom_fan", "attributes": {"friendly_name": "Bedroom Fan"}}]
+    areas = AREAS + [{"area_id": "kitchen", "name": "Kitchen", "aliases": []}]
+    matcher = HassilMatcher(["en"])
+    matcher.set_menu(FAN_RULES, FAN_MENU)
+    matcher.set_glossary(build_glossary(areas, entities, states, ["en"]),
+                         entity_areas=entity_areas)
+    return matcher
+
+
+def test_a_named_device_in_another_room_falls_through():
+    matcher = _fan_home({"fan.bedroom_fan": "bedroom"})
+    assert matcher.match("turn on the bedroom fan in the kitchen") is None
+    assert matcher.match("turn on the bedroom fan") is not None
+
+
+def test_a_named_device_in_the_room_said_matches():
+    matcher = _fan_home({"fan.bedroom_fan": "kitchen"})
+    assert matcher.match("turn on the bedroom fan in the kitchen") is not None
+
+
+def test_a_rule_without_area_does_not_swallow_a_room():
+    rules = parse_intent_clauses("INTENT: HassTurnOn domain=light", "script.ai_action_all_lights")
+    matcher = HassilMatcher(["en"])
+    matcher.set_menu(rules, {"script.ai_action_all_lights": "All Lights"})
+    matcher.set_glossary(build_glossary(AREAS, ENTITIES, STATES, ["en"]))
+    # "the kitchen lights" is not every light in the home.
+    assert matcher.match("turn on the bedroom lights") is None
+
+
+def test_the_correction_handles_extra_spaces():
+    hit = _home().match("turn off the  bedrom   lights")
+    assert hit is not None
+    assert hit.params == {"room": "bedroom"}
+
+
+def test_a_refresh_replaces_the_whole_state_at_once():
+    matcher = _home()
+    before = matcher._snapshot
+    matcher.set_glossary(build_glossary(AREAS, ENTITIES, STATES, ["en"]))
+    after = matcher._snapshot
+    assert after is not before
+    # The old snapshot a match in flight holds is untouched.
+    assert before.languages["en"].slot_lists is not after.languages["en"].slot_lists

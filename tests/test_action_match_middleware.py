@@ -274,3 +274,16 @@ async def test_listing_failure_falls_through():
 def test_synthetic_path_names_the_tier():
     assert synthetic_path(ACTION_MATCH_MODEL) == "action_match"
     assert synthetic_path("needle-remote") == "fast_path"
+
+
+@pytest.mark.asyncio
+async def test_rows_provider_on_the_shared_menu_keeps_enabled_matcher_actions():
+    menu = _MenuProvider([
+        MenuItem("script.ai_action_lights_on", "AI Action: Lights On"),
+        # The shared menu also carries these; the matcher must not see them.
+        MenuItem("automation.ai_action_night", "AI Action: Night", enabled=False),
+        MenuItem("script.ai_test_stub", "AI Test Stub"),
+    ])
+    rows = await ActionRowsProvider(
+        menu, prefixes=("automation.ai_action", "script.ai_action")).get()
+    assert [row["entity_id"] for row in rows] == ["script.ai_action_lights_on"]

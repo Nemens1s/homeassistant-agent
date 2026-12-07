@@ -128,9 +128,9 @@ garage when someone asks whether it is.
 
 With `hassil_enabled: true`, common commands ("turn on the lights in the
 bedroom") are matched against Home Assistant's own sentence templates in the
-user's own words, in every configured language, with no translation and no
-LLM call. Which `ai_*` action answers which command is declared in the
-action's HA description:
+user's own words, with no translation and no LLM call: in English, plus
+every language in `languages` when the language layer is on. Which `ai_*`
+action answers which command is declared in the action's HA description:
 
 ```yaml
 description: "Turns on a room's lights. INTENT: HassTurnOn domain=light room={area}"

@@ -41,7 +41,7 @@ _PER_CALL_LINES_ALLOWANCE = 60
 _PER_WATCHED_ENTITY_TOKENS = 20
 WATCHED_ENTITIES_CAP = 30
 
-_ACTION_ROWS_TTL_S = 60  # how long the EXACT-MATCH action list is cached
+_ACTION_ROWS_TTL_S = 60  # how long the EXACT-MATCH action list is cached (own menu only)
 
 # Code-owned base prompt. Action/scheduling guidance is added conditionally
 # below (ACTIONS, DOING THINGS LATER) rather than stated here, so a read-only
@@ -235,12 +235,14 @@ def _action_rows_provider(ctx: ToolContext, tools) -> ActionRowsProvider | None:
         return None
     # Every action, flagged or not: a flagged action may only win when no
     # better unflagged one exists.
-    menu_provider = every_action_menu(
-        ctx.rest, ctx.ws, ctx.settings.notify_action,
-        prefixes=(AI_AUTOMATION_PREFIX_ACTION, AI_SCRIPT_PREFIX_ACTION),
-        ttl_s=_ACTION_ROWS_TTL_S, skip_disabled=True,
-    )
-    return ActionRowsProvider(menu_provider)
+    prefixes = (AI_AUTOMATION_PREFIX_ACTION, AI_SCRIPT_PREFIX_ACTION)
+    menu_provider = ctx.action_menu
+    if menu_provider is None:
+        menu_provider = every_action_menu(
+            ctx.rest, ctx.ws, ctx.settings.notify_action, prefixes=prefixes,
+            ttl_s=_ACTION_ROWS_TTL_S, skip_disabled=True,
+        )
+    return ActionRowsProvider(menu_provider, prefixes=prefixes)
 
 
 def history_budget(settings: Settings, base_prompt: str, tools) -> int:

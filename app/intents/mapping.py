@@ -16,20 +16,17 @@ an `=`:
   ({area}, {brightness}, …), any other value is passed as is.
 
 A field whose slot the match did not fill makes the rule not apply. A match
-fires only when exactly one rule applies. Never raises: a clause with no
-intent name is logged and skipped; one with a malformed value, or fields
-the action does not take, is logged and never fires.
+fires only when exactly one rule applies. Never raises and never logs (the
+menu is re-read often): a broken clause becomes a rule with `problem` set,
+which never fires and which the HassIL refresh reports once per change.
 """
 
 from __future__ import annotations
 
-import logging
 import re
 from dataclasses import dataclass, field
 
 from app.constants import INTENT_MARKER
-
-log = logging.getLogger("agent.intents")
 
 _PLACEHOLDER_RE = re.compile(r"^\{(\w+)\}$")
 # The marker, the intent name, then key=value pairs up to the first word
@@ -90,14 +87,12 @@ def parse_intent_clauses(description: str, action: str) -> list[MappingRule]:
                 name = value.lower()
             else:
                 params[key] = value
-        if problem:
-            log.warning("hassil: %s: %s clause %s has a %s; it will not fire",
-                        action, INTENT_MARKER, clause.group(1), problem)
         rules.append(MappingRule(intent=clause.group(1), action=action, domain=domain,
                                  name=name, params=params, problem=problem))
     if found < description.count(INTENT_MARKER):
-        log.warning("hassil: %s has an %s clause without a Hass… intent name; skipped",
-                    action, INTENT_MARKER)
+        # No intent name: it can never match (intent ""), but it is reported.
+        rules.append(MappingRule(intent="", action=action,
+                                 problem=f"an {INTENT_MARKER} clause without a Hass… intent name"))
     return rules
 
 
@@ -149,21 +144,38 @@ def _fill(params: dict, slots: dict) -> dict | None:
     return filled
 
 
-def _applies(rule: MappingRule, intent: str, slots: dict) -> bool:
+def _uses_slot(rule: MappingRule, slot: str) -> bool:
+    for value in rule.params.values():
+        if value == "{" + slot + "}":
+            return True
+    return False
+
+
+def _applies(rule: MappingRule, intent: str, slots: dict, entity_areas: dict) -> bool:
     if rule.intent != intent:
         return False
     if rule.domain is not None and slots.get("domain") != rule.domain:
         return False
     if rule.name is not None and slots.get("name") != rule.name:
         return False
+    # A room the sentence names must not be dropped: a rule that passes no
+    # {area} on applies only when its named entity is in that room ("the
+    # bedroom fan in the kitchen" is not the bedroom fan).
+    area = slots.get("area")
+    if area is not None and not _uses_slot(rule, "area"):
+        if rule.name is None or entity_areas.get(rule.name) != area:
+            return False
     return True
 
 
-def resolve(rules: list[MappingRule], intent: str, slots: dict) -> Resolved | None:
-    """The one rule this match resolves to, or None (no rule, or several)."""
+def resolve(rules: list[MappingRule], intent: str, slots: dict,
+            entity_areas: dict | None = None) -> Resolved | None:
+    """The one rule this match resolves to, or None (no rule, or several).
+    *entity_areas* maps entity ids to their area ids."""
+    entity_areas = entity_areas or {}
     found = []
     for rule in rules:
-        if not _applies(rule, intent, slots):
+        if not _applies(rule, intent, slots, entity_areas):
             continue
         params = _fill(rule.params, slots)
         if params is None:

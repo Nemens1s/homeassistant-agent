@@ -4,8 +4,9 @@ Common commands ("turn on the lights in the bedroom", "start the vacuum") can
 run with no translation, no fast-path call and no LLM call. Gosling matches the
 user's own words against Home Assistant's sentence templates (the
 [home-assistant/intents](https://github.com/home-assistant/intents) project,
-via the `hassil` matcher), in every language listed under `languages` that
-Home Assistant has templates for. A match runs one of your `ai_*` scripts or
+via the `hassil` matcher): in English, and with the language layer on in
+every language listed under `languages` that Home Assistant has templates
+for. A match runs one of your `ai_*` scripts or
 automations through the usual `trigger_action` path, so the AI switch, the
 audit log and the confirmation reply all work as for any other action.
 
@@ -80,6 +81,10 @@ language, is in the
 - Exactly one `INTENT:` line may apply. If two do, nothing runs and the agent
   handles the message. A turned-off automation still counts here (so it can
   make a sentence ambiguous), but it never runs.
+- A room the sentence names is never ignored. A line that doesn't pass
+  `{area}` (a whole-home action, or one named device) applies only when the
+  device it names is in that room: "turn on the bedroom fan in the kitchen"
+  does not run the bedroom fan.
 - The sentence must name one thing. If two devices (or two rooms) share a
   name or alias, nothing runs and the agent handles the message.
 - Every `{slot}` in the line must be filled. "Turn off the lights" with no

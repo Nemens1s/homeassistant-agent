@@ -3,19 +3,22 @@ translation or model. Design: docs/superpowers/specs/2026-12-02-hassil-tier-desi
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from dataclasses import replace
+from types import SimpleNamespace
 
-from app.constants import AI_AUTOMATION_PREFIX, AI_SCRIPT_PREFIX
+from app.constants import INTENT_MARKER
 from app.degraded.formatters import display_action_name
 from app.i18n.glossary_source import friendly_names
 from app.intents.mapping import check_fields
 from app.intents.matcher import HassilMatch, HassilMatcher
+from app.tools.helpers.lookups import entity_area_ids
 
 log = logging.getLogger("agent.intents")
 
 __all__ = ["HassilMatch", "HassilMatcher", "build_hassil_matcher", "hassil_active",
-           "hassil_runs", "build_menu_provider", "refresh_actions", "refresh_names"]
+           "hassil_runs", "refresh_actions", "refresh_names"]
 
 
 def hassil_active(settings) -> bool:
@@ -48,35 +51,12 @@ def build_hassil_matcher(settings) -> HassilMatcher | None:
     return HassilMatcher(languages)
 
 
-def build_menu_provider(rest, ws, notify_action: str = ""):
-    """Reads every ai_* action with its HA description (where the INTENT:
-    clauses are). Disabled automations stay on it: their rules still count
-    when deciding whether a match is ambiguous; refresh_actions keeps them
-    from firing."""
-    # Imported here: app.needle.menu imports app.intents.mapping.
-    from app.needle.menu import every_action_menu
-
-    return every_action_menu(rest, ws, notify_action,
-                             prefixes=(AI_AUTOMATION_PREFIX, AI_SCRIPT_PREFIX),
-                             ttl_s=0, skip_disabled=False)
-
-
-def _turned_off(states: list[dict]) -> set[str]:
-    off = set()
-    for state in states or []:
-        if not isinstance(state, dict):
-            continue
-        entity_id = state.get("entity_id") or ""
-        if entity_id.startswith("automation.") and state.get("state") == "off":
-            off.add(entity_id)
-    return off
-
-
 async def refresh_actions(matcher: HassilMatcher, menu_provider, states: list[dict]) -> None:
     """Point the matcher at the rules the ai_* descriptions declare and the
-    actions that may fire now. Read errors propagate to the refresh loop."""
+    actions that may fire now. *menu_provider* is the shared every-action
+    menu (ToolContext.action_menu). Read errors propagate to the refresh
+    loop."""
     menu = await menu_provider.get(states)
-    off = _turned_off(states)
     rules = []
     actions = {}
     problems = set()
@@ -89,14 +69,24 @@ async def refresh_actions(matcher: HassilMatcher, menu_provider, states: list[di
             if problem and not rule.problem:
                 rule = replace(rule, problem=problem)
             if problem:
-                problems.add(f"{rule.action} {rule.intent}: {problem}")
+                problems.add(f"{rule.action} {rule.intent or INTENT_MARKER}: {problem}")
             rules.append(rule)
-        if item.entity_id not in off:
+        # A turned-off automation keeps its rules (ambiguity) but never fires.
+        if item.enabled:
             actions[item.entity_id] = display_action_name(item.name, item.entity_id)
     matcher.report_problems(problems)
-    matcher.set_menu(rules, actions)
+    # Reloading templates parses JSON: off the event loop.
+    await asyncio.to_thread(matcher.set_menu, rules, actions)
 
 
-def refresh_names(matcher: HassilMatcher, states: list[dict], glossary) -> None:
-    """Point the matcher at the current area and entity names."""
-    matcher.set_glossary(glossary, friendly_names(states))
+async def refresh_names(matcher: HassilMatcher, ws, states: list[dict], glossary) -> None:
+    """Point the matcher at the current area and entity names, and the area
+    of every entity a rule names."""
+    named = matcher.named_entities
+    areas = {}
+    if named:
+        all_areas = await entity_area_ids(SimpleNamespace(ws=ws), exclude_categories=())
+        for entity_id in named:
+            if entity_id in all_areas:
+                areas[entity_id] = all_areas[entity_id]
+    await asyncio.to_thread(matcher.set_glossary, glossary, friendly_names(states), areas)

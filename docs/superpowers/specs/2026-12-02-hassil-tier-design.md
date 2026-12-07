@@ -5,8 +5,8 @@ Date: 2026-12-02 · Status: implemented
 ## Goal
 
 Common commands ("turn on the lights in the bedroom") answered with no
-translation call, no Needle call and no LLM call, in every language listed in
-`languages`. HassIL matches the user's untranslated text against the sentence
+translation call, no Needle call and no LLM call: in English, and with the
+language layer on in every language listed in `languages`. HassIL matches the user's untranslated text against the sentence
 templates Home Assistant maintains (`home-assistant-intents`), and a match goes
 through the `ai_*` menu like every other action: `trigger_action`, the AI
 gate, the audit log, telemetry.
@@ -40,8 +40,12 @@ used: it bypasses the gate, the audit log and the agent's telemetry.
   match. The request's area (from Assist's device) is passed as hassil's
   intent context, so "turn off the lights" acts on the room the speaker is in.
 - **Refresh.** Every 5 minutes, with the glossary (skipped without a
-  request while the websocket is down); the rules and the actions that may
-  fire are swapped in as one pair: one REST state list
+  request while the websocket is down). The action configs come from the
+  one every-action menu shared with the strict action matcher
+  (`ToolContext.action_menu`). Each refresh builds a new immutable
+  snapshot of the matcher's state (templates, slot lists, rules, actions,
+  names, entity areas) and swaps it in with one assignment; template
+  parsing runs in a worker thread: one REST state list
   feeds the action menu (and its `INTENT:` rules) and the glossary. Nothing
   fires before the first read. An automation turned off in HA keeps its
   rules (they still make a match ambiguous) but never fires. The log lists
@@ -89,7 +93,13 @@ an English reply tagged with that language and no record of what was said.
 - **Rules that cannot run.** A clause with a malformed value, or fields the
   action does not take (checked against its HA fields when the menu is
   read), is logged once and never fires; it still counts for ambiguity.
-  `trigger_action` itself refuses an automation turned off in HA.
+  `check_action` (trigger_action and the schedule tools) refuses an
+  automation turned off in HA, naming it by its friendly name. Parsing
+  `INTENT:` clauses never logs; the HassIL refresh reports problems once
+  per change.
+- **Rooms are never dropped.** When the sentence names a room, a rule that
+  does not pass `{area}` applies only if the entity it names is in that
+  room ("the bedroom fan in the kitchen" is not the bedroom fan).
 - **STT errors.** HassIL has no fuzzy slot matching. On a miss, only the
   spans hassil reports it could not fill an `area`/`name` slot with are
   candidates; one of ≥ 5 letters close (ratio ≥ 0.85) to exactly one known

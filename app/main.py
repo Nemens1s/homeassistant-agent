@@ -39,7 +39,8 @@ from app.ha.websocket import WebSocketClient, ws_is_ready
 from app.health import DOWN, UNKNOWN, ServiceHealth
 from app.i18n import build_language_adapter
 from app.i18n.glossary_source import load_glossary
-from app.intents import build_hassil_matcher, build_menu_provider, refresh_actions, refresh_names
+from app.intents import build_hassil_matcher, refresh_actions, refresh_names
+from app.needle.menu import every_action_menu
 from app.i18n.store import LangOverlay
 from app.memory.store import NoteStore
 from app.needle.factory import build_fast_path_backend
@@ -67,15 +68,13 @@ _GLOSSARY_RETRY_SECONDS = 15
 
 
 async def _refresh_glossary_forever(language, ws, rest, languages,
-                                    hassil=None, notify_action: str = "") -> None:
+                                    hassil=None, action_menu=None) -> None:
     """Rebuild the glossary from the HA registries, now and then
     periodically, for the language layer and the HassIL matcher's slot
-    lists. A failed read keeps the current glossary (fail open)."""
+    lists (*action_menu*: the shared every-action menu). A failed read keeps
+    the current glossary (fail open)."""
     filled = False
     last_error = None
-    menu_provider = None
-    if hassil is not None:
-        menu_provider = build_menu_provider(rest, ws, notify_action)
     while True:
         # Nothing below can finish without the websocket (the glossary needs
         # the registries); skip the REST reads until it is back.
@@ -89,7 +88,7 @@ async def _refresh_glossary_forever(language, ws, rest, languages,
                 # One state list for both: the ai_* menu (and the INTENT:
                 # rules in its descriptions) is read before the registries.
                 states = await rest.list_states()
-                await refresh_actions(hassil, menu_provider, states)
+                await refresh_actions(hassil, action_menu, states)
                 if not language.enabled:
                     # HassIL alone needs the areas and the entities its rules
                     # name, not every entity's aliases.
@@ -100,7 +99,7 @@ async def _refresh_glossary_forever(language, ws, rest, languages,
                 if language.enabled:
                     language.set_glossary(glossary)
                 if hassil is not None:
-                    refresh_names(hassil, states, glossary)
+                    await refresh_names(hassil, ws, states, glossary)
                 if not filled:
                     log.info("lang: glossary built from HA registries — %d entries",
                              len(glossary))
@@ -236,6 +235,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.llm_health = llm_health
 
             ctx = ToolContext(settings=run_cfg, rest=rest, ws=ws, audit=audit, notes=notes, lang=language)
+            # One reader of every ai_* action's config, shared by the strict
+            # action matcher and the HassIL tier.
+            ctx.action_menu = every_action_menu(rest, ws, run_cfg.notify_action)
             # Load the tool registry before building the fast path: it guards on
             # registry.get("trigger_action"), and build_agent (which also
             # loads the registry) runs later. load_all is idempotent.
@@ -322,7 +324,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 if language.enabled or hassil is not None:
                     glossary_refresh = asyncio.create_task(_refresh_glossary_forever(
                         language, ws, rest, run_cfg.languages,
-                        hassil=hassil, notify_action=run_cfg.notify_action,
+                        hassil=hassil, action_menu=ctx.action_menu,
                     ))
                 llm_health.on_recovery(_on_llm_recovered)
                 llm_health.start()

@@ -236,8 +236,8 @@ configuration:
   hassil_enabled:
     name: Template commands (HassIL)
     description: >-
-      Match common commands against Home Assistant's own sentence templates,
-      in every language listed under Languages, before any translation or
-      model call. A match runs the ai_* script or automation whose HA
+      Match common commands against Home Assistant's own sentence templates
+      before any translation or model call: in English, plus every language
+      listed under Languages when the language layer is on. A match runs the ai_* script or automation whose HA
       description declares that command with an INTENT: line (see
       docs/template-commands.md). Needs actions enabled. Off by default.

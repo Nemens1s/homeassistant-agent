@@ -4,6 +4,7 @@ trigger_action (acting now) and the schedule tools (acting later)."""
 from __future__ import annotations
 
 from app.constants import AI_AUTOMATION_PREFIX, AI_SCRIPT_PREFIX
+from app.degraded.formatters import display_action_name
 from app.needle.menu import fields_to_parameters
 from app.tools.base import ToolResult, entity_domain
 
@@ -29,8 +30,22 @@ async def check_action(ctx, entity_id: str, params: dict) -> ToolResult | None:
     if domain == "automation":
         if params:
             return ToolResult.error("invalid_params", "automations do not take parameters.")
-        return None
+        return await _refuse_turned_off(ctx, entity_id)
     return await _validate_script_params(ctx, entity_id.split(".", 1)[1], params)
+
+
+async def _refuse_turned_off(ctx, entity_id: str) -> ToolResult | None:
+    """HA runs automation.trigger even on an automation turned off in its UI;
+    off means the user does not want it run, now or later. The message names
+    the automation by its friendly name: the no-LLM tiers read error
+    messages to the user verbatim, and a raw id must never be shown, spoken
+    or translated."""
+    state = await ctx.rest.get_state(entity_id)
+    if state.get("state") != "off":
+        return None
+    name = (state.get("attributes") or {}).get("friendly_name") or "That automation"
+    name = display_action_name(name, entity_id)
+    return ToolResult.error("action_disabled", f"{name} is turned off in Home Assistant.")
 
 
 async def _validate_script_params(ctx, object_id: str, provided: dict):
