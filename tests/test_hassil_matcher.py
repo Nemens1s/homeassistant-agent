@@ -7,13 +7,13 @@ from app.i18n.glossary_source import build_glossary
 from app.intents.mapping import MappingRule, parse_intent_clauses, resolve, strip_intent_clauses
 from app.intents.matcher import HassilMatcher, english_rewording
 
-LANGUAGES = ["en", "ru", "et"]
+LANGUAGES = ["en", "de", "fr", "ru"]
 
 AREAS = [
     {"area_id": "bedroom", "name": "Bedroom",
-     "aliases": ["Спальня", "спальне", "Magamistuba", "magamistoas"]},
+     "aliases": ["Спальня", "спальне", "Schlafzimmer", "chambre"]},
     {"area_id": "living_room", "name": "Living Room",
-     "aliases": ["Гостиная", "гостиной", "Elutuba", "elutoas"]},
+     "aliases": ["Гостиная", "гостиной", "Wohnzimmer", "salon"]},
 ]
 ENTITIES = [
     {"entity_id": "vacuum.robot_vacuum"},
@@ -61,7 +61,9 @@ def matcher():
 @pytest.mark.parametrize("text,language,entity_id,params", [
     ("turn on the bedroom lights", "en", "script.ai_action_lights_on", {"room": "bedroom"}),
     ("включи свет в спальне", "ru", "script.ai_action_lights_on", {"room": "bedroom"}),
-    ("lülita elutoas tuled välja", "et", "script.ai_action_lights_off", {"room": "living_room"}),
+    ("schalte das Licht im Wohnzimmer aus", "de", "script.ai_action_lights_off",
+     {"room": "living_room"}),
+    ("allume la lumière dans la chambre", "fr", "script.ai_action_lights_on", {"room": "bedroom"}),
     ("set the brightness in the bedroom to 40%", "en", "script.ai_action_set_brightness",
      {"room": "bedroom", "percentage": 40}),
     ("start roborock", "en", "script.ai_action_send_vacuum", {"room": "all"}),

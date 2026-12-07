@@ -20,20 +20,15 @@ from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage, Sys
 from langchain_core.utils.json import parse_partial_json
 
 from app.agent.factory import build_agent, build_system_prompt, tool_names
-from app.agent.middleware.fast_path_middleware import synthetic_trigger_call
-from app.agent.middleware.hassil_middleware import HASSIL_MODEL, HASSIL_PREFIX
 from app.agent.middleware.current_time_middleware import current_time_line
 from app.agent.middleware.prefetch_middleware import PreFetchMiddleware, synthetic_read_call
 from app.agent.middleware.watched_entities_middleware import WatchedEntitiesMiddleware
 from app.agent.llm import build_llm
-from app.agent.run_scope import HASSIL_CALL_KEY
 from app.agent.tool_router import select_tools
 from app.config import load_settings
 from app.constants import WRITE_DOMAINS
 from app.ha.rest import RestClient
 from app.ha.websocket import WebSocketClient
-from app.i18n.glossary_source import load_glossary
-from app.intents import build_hassil_matcher, build_menu_provider, refresh_actions, refresh_names
 from app.memory.store import NoteStore
 from app.tools import registry
 from app.tools.adapter import build_tools
@@ -69,14 +64,6 @@ def _call_mismatch(case: dict, call: dict) -> str:
     if any_of and call["name"] != case.get("expect_tool"):
         return ""
     return _param_mismatch(case, call["args"])
-
-
-def path_mismatch(case: dict, path: str | None) -> str:
-    """Why the case was not answered by the tier it expects, or ""."""
-    expected = case.get("expect_path")
-    if expected is None or expected == (path or "model"):
-        return ""
-    return f"answered by {path or 'the model'}, expected {expected}"
 
 
 def _forbidden(case: dict) -> list[str]:
@@ -161,7 +148,7 @@ def check_reached(case: dict, trace: list[dict], watched=()) -> tuple[bool, str]
 
 EXPECT_KEYS = (
     "expect_tool", "expect_any_tool", "expect_not_tool", "expect_params", "forbid_tools",
-    "context_answer_ok", "expect_path",
+    "context_answer_ok",
 )
 
 
@@ -178,8 +165,7 @@ def case_expectation(case: dict) -> dict:
 def case_record(case: dict, ok: bool, reason: str, duration_s: float,
                 tool_errors: list[str] | None = None,
                 trace: list[dict] | None = None,
-                direct: tuple[bool, str] | None = None,
-                path: str | None = None) -> dict:
+                direct: tuple[bool, str] | None = None) -> dict:
     """One case's entry in the results file. In verbose runs `ok`/`reason` are
     the reached grade and `direct` is the first-call grade."""
     record: dict = {"passed": ok}
@@ -194,8 +180,6 @@ def case_record(case: dict, ok: bool, reason: str, duration_s: float,
     record["prompt"] = case["prompt"]
     record["expected"] = case_expectation(case)
     record["duration_s"] = round(duration_s, 1)
-    if path is not None:
-        record["path"] = path
     if trace is not None:
         record["trace"] = trace
     return record
@@ -235,23 +219,6 @@ async def _close_context(ctx: ToolContext) -> None:
         ctx.notes.close()
 
 
-async def _hassil_matcher(settings, ctx: ToolContext):
-    """The HassIL matcher production builds, filled from live HA; None when
-    the tier is off or the registries cannot be read."""
-    matcher = build_hassil_matcher(settings)
-    if matcher is None:
-        return None
-    states = await ctx.rest.list_states()
-    glossary = await load_glossary(ctx.ws, ctx.rest, settings.languages, states=states)
-    if glossary is None:
-        print("warning: websocket unavailable; the HassIL tier is off for this run")
-        return None
-    await refresh_actions(matcher, build_menu_provider(ctx.rest, ctx.ws, settings.notify_action),
-                          states)
-    refresh_names(matcher, states, glossary)
-    return matcher
-
-
 def _tool_errors(trace: list[dict]) -> list[str]:
     """Error codes of every tool result in the trace that came back status=error."""
     codes = []
@@ -269,8 +236,7 @@ def _tool_errors(trace: list[dict]) -> list[str]:
     return codes
 
 
-async def _agent_trace(settings, ctx: ToolContext, enabled, prompt: str,
-                       extra_configurable: dict | None = None) -> list[dict]:
+async def _agent_trace(settings, ctx: ToolContext, enabled, prompt: str) -> list[dict]:
     """Run the full agent against real HA and capture every turn as a list of dicts.
     Each entry is one of:
       {"thinking": ..., "calls": [...]}   — AI turn with tool proposals
@@ -280,9 +246,10 @@ async def _agent_trace(settings, ctx: ToolContext, enabled, prompt: str,
     """
     # A fresh agent per case so the loop guard starts clean.
     agent = build_agent(settings, ctx, enabled=enabled)
-    configurable = {"thread_id": f"eval-{time.monotonic_ns()}"}
-    configurable.update(extra_configurable or {})
-    config = {"configurable": configurable, "recursion_limit": settings.recursion_limit}
+    config = {
+        "configurable": {"thread_id": f"eval-{time.monotonic_ns()}"},
+        "recursion_limit": settings.recursion_limit,
+    }
 
     trace: list[dict] = []
     current: dict = {}
@@ -438,12 +405,6 @@ async def _run_cases(settings, ctx, max_tier, verbose, save_results,
     # Plain runs mirror the pre-fetch too: when it fires, its call is the
     # first tool call and the model is not asked.
     prefetch = PreFetchMiddleware(ctx.rest, ctx.ws) if settings.prefetch_enabled else None
-    # And the HassIL tier: production matches at the HTTP edge, before the
-    # agent; a hit is answered with no model call.
-    hassil = None
-    if max_tier >= 2:
-        hassil = await _hassil_matcher(settings, ctx)
-    output["hassil"] = hassil is not None
 
     cases = yaml.safe_load(CASES_FILE.read_text())
     passed = 0
@@ -463,31 +424,20 @@ async def _run_cases(settings, ctx, max_tier, verbose, save_results,
         if case.get("requires_skills") and not settings.skills_enabled:
             print(f"  SKIP  {case['id']} (needs skills_enabled)")
             continue
-        if case.get("requires_hassil") and hassil is None:
-            print(f"  SKIP  {case['id']} (needs hassil_enabled)")
-            continue
         run += 1
         # Mirror production: the agent only sees the per-query tool subset.
         case_tools = select_tools(tools, case["prompt"]) if subset else tools
         trace: list[dict] = []
         tool_errors: list[str] = []
-        hit = hassil.match(case["prompt"]) if hassil is not None else None
-        path = "hassil" if hit is not None else None
         if verbose:
             start = time.monotonic()
-            if hit is not None:
-                trace = await _agent_trace(settings, ctx, enabled, hit.english,
-                                           {HASSIL_CALL_KEY: hit.as_call()})
-            else:
-                trace = await _agent_trace(settings, ctx, enabled, case["prompt"])
+            trace = await _agent_trace(settings, ctx, enabled, case["prompt"])
             duration = time.monotonic() - start
             lc_calls = next(
                 (entry["calls"] for entry in trace if "calls" in entry), []
             )
             direct = check(case, lc_calls, watched=watched)
             ok, reason = check_reached(case, trace, watched=watched)
-            if ok and path_mismatch(case, path):
-                ok, reason = False, path_mismatch(case, path)
             tool_errors = _tool_errors(trace)
             passed += ok
             direct_passed += direct[0]
@@ -495,8 +445,8 @@ async def _run_cases(settings, ctx, max_tier, verbose, save_results,
             # doesn't hide behind the score.
             if tool_errors and ok:
                 passed_with_errors += 1
-            case_data = case_record(case, ok, reason, duration, tool_errors=tool_errors,
-                                    trace=trace, direct=direct, path=path)
+            case_data = case_record(case, ok, reason, duration,
+                                    tool_errors=tool_errors, trace=trace, direct=direct)
         else:
             bound = llm.bind_tools(case_tools)
             user_turn = case["prompt"]
@@ -506,29 +456,22 @@ async def _run_cases(settings, ctx, max_tier, verbose, save_results,
             user_turn += "\n\n" + current_time_line()
             start = time.monotonic()
             decision = None
-            if hit is None and prefetch is not None:
+            if prefetch is not None:
                 decision = await prefetch.decide(case["prompt"], tool_names(case_tools))
-            if hit is not None:
-                msg = synthetic_trigger_call(HASSIL_PREFIX, HASSIL_MODEL, hit.entity_id,
-                                             hit.params, hit.name)
-            elif decision is not None:
+            if decision is not None:
                 msg = synthetic_read_call(decision)
             else:
                 msg = await bound.ainvoke([system, HumanMessage(user_turn)])
             duration = time.monotonic() - start
             ok, reason = check(case, msg.tool_calls, watched=watched)
-            if ok and path_mismatch(case, path):
-                ok, reason = False, path_mismatch(case, path)
             passed += ok
-            case_data = case_record(case, ok, reason, duration, path=path)
+            case_data = case_record(case, ok, reason, duration)
 
         output["cases"][case["id"]] = case_data
         status = "PASS" if ok else "FAIL"
         if ok and tool_errors:
             status = "PASS*"
         line = f"  {status}  {case['id']}"
-        if path is not None:
-            line += f" [{path}, no model call]"
         if reason:
             line += f" — {reason}"
         if verbose and ok and not case_data["direct"]:
