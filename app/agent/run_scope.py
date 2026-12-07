@@ -23,6 +23,8 @@ AREA_ID_KEY = "gosling_area_id"
 AREA_NAME_KEY = "gosling_area_name"
 PERSON_NAME_KEY = "gosling_person_name"
 PERSON_ENTITY_KEY = "gosling_person_entity_id"
+# The action a HassIL match at the HTTP edge resolved to (see app/intents).
+HASSIL_CALL_KEY = "gosling_hassil_call"
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,6 +105,19 @@ def facts_configurable(facts: RequestFacts) -> dict:
         if value is not None:
             result[key] = value
     return result
+
+
+def hassil_call_from_running_graph() -> dict | None:
+    """The HassIL call the edge put in this run's config, if any."""
+    try:
+        config = get_config()
+    except RuntimeError:  # outside a graph run (tests)
+        return None
+    configurable = (config or {}).get("configurable") or {}
+    call = configurable.get(HASSIL_CALL_KEY)
+    if isinstance(call, dict) and call.get("entity_id"):
+        return call
+    return None
 
 
 def current_scope() -> RunScope:

@@ -72,7 +72,7 @@ GOSLING_INPUT_TEXT = "gosling.input.text"
 # Final reply text
 GOSLING_OUTPUT_TEXT = "gosling.output.text"
 
-# fast_path | action_match | prefetch | agent — which tier answered the first step
+# hassil | fast_path | action_match | prefetch | agent — which tier answered the first step
 GOSLING_PATH = "gosling.path"
 
 # Model name of the strict action matcher's synthetic responses; how
@@ -82,11 +82,19 @@ ACTION_MATCH_MODEL = "action_match"
 # Model name of the pre-fetch tier's synthetic read calls (same role)
 PREFETCH_MODEL = "prefetch"
 
+# Model name of the HassIL tier's synthetic action calls (same role)
+HASSIL_MODEL = "hassil"
+
+# The HassIL intent that matched, and the language of the template it matched in
+GOSLING_HASSIL_INTENT = "gosling.hassil.intent"
+GOSLING_HASSIL_LANGUAGE = "gosling.hassil.language"
+
 # tool_call id prefixes of the synthetic tiers' calls; tool_offer_stats
 # excludes them from what the model "chose"
 FASTPATH_PREFIX = "fastpath-"
 ACTION_MATCH_PREFIX = "actionmatch-"
 PREFETCH_PREFIX = "prefetch-"
+HASSIL_PREFIX = "hassil-"
 
 # ok | recursion_limit | error | cancelled
 GOSLING_OUTCOME = "gosling.outcome"

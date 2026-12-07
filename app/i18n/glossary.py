@@ -83,6 +83,10 @@ class Glossary:
     def __len__(self) -> int:
         return len(self._entries)
 
+    @property
+    def entries(self) -> list[GlossaryEntry]:
+        return list(self._entries)
+
     def _matcher(self, languages: list[str] | None) -> _Matcher:
         key = None if languages is None else tuple(sorted(languages))
         matcher = self._matchers.get(key)

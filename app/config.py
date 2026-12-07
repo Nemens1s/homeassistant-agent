@@ -118,6 +118,13 @@ class Settings(BaseSettings):
     min_confidence: float = 0.5   # below this, fall back to the thread prior
     lang_mt_timeout_s: float = 3.0
 
+    # HassIL tier: common commands matched against Home Assistant's sentence
+    # templates in the user's own words, before translation or any model.
+    # Off by default; the mapping file (intent -> ai_* action) is
+    # home-specific, see docs/examples/hassil.yaml. Needs max_tier >= 2.
+    hassil_enabled: bool = False
+    hassil_mapping_path: str = "/config/gosling/hassil.yaml"
+
     # Telemetry (local SQLite). Set telemetry_enabled=False to opt out.
     # telemetry_db_path: local SQLite file; empty = telemetry disabled.
     telemetry_enabled: bool = True

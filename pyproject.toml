@@ -20,6 +20,8 @@ dependencies = [
     "opentelemetry-api",
     "opentelemetry-sdk",
     "lingua-language-detector>=2.2.0",
+    "hassil>=3.13.1",
+    "home-assistant-intents>=2026.12.1",
 ]
 
 [dependency-groups]

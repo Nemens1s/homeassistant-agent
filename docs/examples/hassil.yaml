@@ -1,0 +1,50 @@
+# HassIL tier mapping: which ai_* action a matched Home Assistant intent runs.
+# Copy to /config/gosling/hassil.yaml (setting `hassil_mapping_path`) and set
+# `hassil_enabled: true`. Only the intents listed here are loaded, in every
+# language in `languages` that Home Assistant has sentence templates for.
+#
+# Each rule:
+#   intent   a Home Assistant intent name (HassTurnOn, HassTurnOff,
+#            HassLightSet, HassVacuumStart, HassVacuumReturnToBase, ...)
+#   domain   optional: the matched domain must be this (light, vacuum, ...)
+#   name     optional: the matched entity must be this entity_id. Only
+#            entities named here are matchable by name at all.
+#   action   the ai_* script or automation to trigger
+#   params   optional script fields. "{area}" is the matched area's id,
+#            "{brightness}" the matched percentage; anything else is literal.
+#
+# A match fires only when exactly one rule applies; anything else falls
+# through to the usual path. Rules whose action is not on the ai_* menu are
+# logged at startup and ignored.
+#
+# Areas are matched by their HA name and aliases. For a language that
+# inflects nouns ("in the kitchen" changing the word), add the inflected
+# forms as area aliases in the HA UI.
+
+- intent: HassTurnOn
+  domain: light
+  action: script.ai_action_lights_on
+  params:
+    room: "{area}"
+
+- intent: HassTurnOff
+  domain: light
+  action: script.ai_action_lights_off
+  params:
+    room: "{area}"
+
+- intent: HassLightSet
+  action: script.ai_action_set_brightness
+  params:
+    room: "{area}"
+    percentage: "{brightness}"
+
+- intent: HassVacuumStart
+  name: vacuum.robot_vacuum
+  action: script.ai_action_send_vacuum
+  params:
+    room: all
+
+- intent: HassVacuumReturnToBase
+  name: vacuum.robot_vacuum
+  action: script.ai_action_stop_vacuum

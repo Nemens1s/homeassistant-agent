@@ -39,6 +39,8 @@ def synthetic_path(model_name) -> str:
         return "action_match"
     if model_name == C.PREFETCH_MODEL:
         return "prefetch"
+    if model_name == C.HASSIL_MODEL:
+        return "hassil"
     return "fast_path"
 
 

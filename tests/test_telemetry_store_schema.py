@@ -43,3 +43,20 @@ def test_tool_offer_stats_skips_templated_rows(tmp_path):
         "SELECT times_offered FROM tool_offer_stats WHERE tool = 'get_weather'").fetchone()[0]
     conn.close()
     assert offered == 1
+
+
+def test_a_v4_store_upgrades_to_exclude_hassil_calls_from_choices():
+    import sqlite3
+    from unittest import mock
+
+    from app.telemetry import store as store_mod
+
+    conn = sqlite3.connect(":memory:")
+    with mock.patch.object(store_mod, "_MIGRATIONS", store_mod._MIGRATIONS[:4]), \
+            mock.patch.object(store_mod, "SCHEMA_VERSION", 4):
+        store_mod.apply_migrations(conn)
+    view = conn.execute("SELECT sql FROM sqlite_master WHERE name='tool_offer_stats'").fetchone()[0]
+    assert "hassil-" not in view
+    store_mod.apply_migrations(conn)
+    view = conn.execute("SELECT sql FROM sqlite_master WHERE name='tool_offer_stats'").fetchone()[0]
+    assert "hassil-" in view

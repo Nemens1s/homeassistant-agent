@@ -391,7 +391,7 @@ async def test_glossary_refresh_task_swaps_the_glossary(monkeypatch):
     built = [None, Glossary([]), Glossary([])]
     calls = []
 
-    async def fake_load(ws, rest, languages):
+    async def fake_load(ws, rest, languages, states=None, entity_ids=None):
         calls.append(languages)
         return built[len(calls) - 1] if len(calls) <= len(built) else built[-1]
 
@@ -424,7 +424,7 @@ async def test_glossary_refresh_logs_a_repeated_failure_once(monkeypatch, caplog
 
     calls = []
 
-    async def failing_load(ws, rest, languages):
+    async def failing_load(ws, rest, languages, states=None, entity_ids=None):
         calls.append(1)
         raise ValueError("bad row")
 

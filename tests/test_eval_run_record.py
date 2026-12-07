@@ -1,6 +1,6 @@
 """The per-case record the eval runner writes into each results file."""
 
-from tests.evals.run import case_expectation, case_record, check, check_reached
+from tests.evals.run import case_expectation, case_record, check, check_reached, path_mismatch
 
 CASE = {
     "id": "x",
@@ -175,3 +175,15 @@ def test_calling_the_tool_still_passes_with_context_available():
 
 def test_expectation_records_context_answer_ok():
     assert case_expectation(VACUUM)["context_answer_ok"] == "vacuum.roborock_qrevo_s"
+
+
+def test_path_mismatch_checks_the_tier_that_answered():
+    case = {"prompt": "p", "expect_path": "hassil"}
+    assert path_mismatch(case, "hassil") == ""
+    assert path_mismatch(case, None) == "answered by the model, expected hassil"
+    assert path_mismatch({"prompt": "p"}, None) == ""
+
+
+def test_record_keeps_the_path():
+    record = case_record({"prompt": "p"}, True, "", 0.0, path="hassil")
+    assert record["path"] == "hassil"

@@ -39,6 +39,7 @@ from app.ha.websocket import WebSocketClient
 from app.health import DOWN, UNKNOWN, ServiceHealth
 from app.i18n import build_language_adapter
 from app.i18n.glossary_source import load_glossary
+from app.intents import build_hassil_matcher, refresh_actions, refresh_names
 from app.i18n.store import LangOverlay
 from app.memory.store import NoteStore
 from app.needle.factory import build_fast_path_backend
@@ -65,16 +66,33 @@ _GLOSSARY_REFRESH_SECONDS = 300
 _GLOSSARY_RETRY_SECONDS = 15
 
 
-async def _refresh_glossary_forever(language, ws, rest, languages) -> None:
-    """Rebuild the language layer's glossary from the HA registries, now and
-    then periodically. A failed read keeps the current glossary (fail open)."""
+async def _refresh_glossary_forever(language, ws, rest, languages,
+                                    hassil=None, notify_action: str = "") -> None:
+    """Rebuild the glossary from the HA registries, now and then
+    periodically, for the language layer and the HassIL matcher's slot
+    lists. A failed read keeps the current glossary (fail open)."""
     filled = False
     last_error = None
     while True:
         try:
-            glossary = await load_glossary(ws, rest, languages)
+            states = None
+            entity_ids = None
+            if hassil is not None:
+                # One state list for both: the menu check needs no websocket,
+                # so rules are checked even while the registries are unreadable.
+                states = await rest.list_states()
+                refresh_actions(hassil, states, notify_action)
+                if not language.enabled:
+                    # HassIL alone needs the areas and the entities its rules
+                    # name, not every entity's aliases.
+                    entity_ids = hassil.named_entities
+            glossary = await load_glossary(ws, rest, languages, states=states,
+                                           entity_ids=entity_ids)
             if glossary is not None:
-                language.set_glossary(glossary)
+                if language.enabled:
+                    language.set_glossary(glossary)
+                if hassil is not None:
+                    refresh_names(hassil, states, glossary)
                 if not filled:
                     log.info("lang: glossary built from HA registries — %d entries",
                              len(glossary))
@@ -244,6 +262,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 app.state.rest = rest
                 app.state.ws = ws
                 app.state.agent = agent
+                hassil = None
+                try:
+                    hassil = build_hassil_matcher(run_cfg)
+                except Exception:
+                    log.exception("hassil: matcher failed to build; running without it")
+                app.state.hassil = hassil
                 app.state.router = CommandRouter(
                     ctx, enabled, llm_health, fast_path=fast_path, fp_health=fp_health,
                 )
@@ -287,9 +311,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                                         exc_info=True)
 
                 tools_refresh = asyncio.create_task(_refresh_tools_forever())
-                if language.enabled:
-                    glossary_refresh = asyncio.create_task(
-                        _refresh_glossary_forever(language, ws, rest, run_cfg.languages))
+                if language.enabled or hassil is not None:
+                    glossary_refresh = asyncio.create_task(_refresh_glossary_forever(
+                        language, ws, rest, run_cfg.languages,
+                        hassil=hassil, notify_action=run_cfg.notify_action,
+                    ))
                 llm_health.on_recovery(_on_llm_recovered)
                 llm_health.start()
                 if fp_health is not None:

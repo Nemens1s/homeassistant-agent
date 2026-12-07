@@ -72,3 +72,48 @@ async def test_guard_resets_between_runs(monkeypatch):
         env = json.loads([m for m in result["messages"] if m.type == "tool"][-1].content)
         assert env["status"] == "ok"
     registry._reset_for_tests()
+
+
+async def test_a_hassil_call_runs_in_the_graph_with_no_model_call(monkeypatch):
+    registry._reset_for_tests()
+    settings = Settings(_env_file=None, allow_actions=True, hassil_enabled=True)
+    ctx = ToolContext(settings=settings, rest=FakeRest(), ws=None)
+    # No scripted responses: any model call would fail the run.
+    monkeypatch.setattr(factory_mod, "build_llm", lambda s: ScriptedModel(responses=[]))
+    agent = factory_mod.build_agent(settings, ctx)
+    call = {"entity_id": "script.ai_action_lights_on", "params": {"room": "bedroom"},
+            "name": "Lights On"}
+    cfg = {"configurable": {"thread_id": "t3", "gosling_hassil_call": call},
+           "recursion_limit": 15}
+    result = await agent.ainvoke(
+        {"messages": [{"role": "user", "content": "turn on the lights in the Bedroom"}]},
+        config=cfg)
+    tool_msgs = [m for m in result["messages"] if m.type == "tool"]
+    assert len(tool_msgs) == 1
+    assert tool_msgs[0].tool_call_id.startswith("hassil-")
+    # The gate ran (the AI switch is unreadable here, so it refused), then
+    # the templated reply.
+    assert json.loads(tool_msgs[0].content)["status"] == "error"
+    assert result["messages"][-1].response_metadata.get("templated_reply") is True
+    registry._reset_for_tests()
+
+
+def test_no_hassil_middleware_without_trigger_action(monkeypatch):
+    from app.agent.middleware.hassil_middleware import HassilMiddleware
+
+    registry._reset_for_tests()
+    settings = Settings(_env_file=None, allow_actions=True, hassil_enabled=True)
+    ctx = ToolContext(settings=settings, rest=FakeRest(), ws=None)
+    captured = {}
+    real = factory_mod.build_middleware
+
+    def spy(*args, **kwargs):
+        captured["middleware"] = real(*args, **kwargs)
+        return captured["middleware"]
+
+    monkeypatch.setattr(factory_mod, "build_llm", lambda s: ScriptedModel(responses=[]))
+    monkeypatch.setattr(factory_mod, "build_middleware", spy)
+    factory_mod.build_agent(settings, ctx, enabled={"get_entity_state"})
+    kinds = [type(m) for m in captured["middleware"]]
+    assert HassilMiddleware not in kinds
+    registry._reset_for_tests()

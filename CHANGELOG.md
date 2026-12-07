@@ -6,6 +6,19 @@ produces: the next patch by default (the bump workflow sets it), or a
 minor/major version set by hand in `pyproject.toml` + `config.yaml`
 (the workflow then leaves it alone).
 
+## 0.5.5
+
+### Added
+
+- Template commands (HassIL tier, `hassil_enabled`, off by default): common
+  commands are matched against Home Assistant's own sentence templates in
+  the user's own words, in every configured language, before any
+  translation, Needle or LLM call. A match runs the `ai_*` action a mapping
+  file names for that intent (`hassil_mapping_path`, example in
+  `docs/examples/hassil.yaml`) through the usual gate and audit log. Area
+  and device names come from the HA registries; a sentence with no template
+  or no mapped action goes the usual way. Telemetry path: `hassil`.
+
 ## 0.5.4
 
 ### Changed

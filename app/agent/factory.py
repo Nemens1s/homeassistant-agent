@@ -320,6 +320,7 @@ def build_agent(
             fast_path_health=fast_path_health,
             ws=ctx.ws,
             action_rows=_action_rows_provider(ctx, tools),
+            enabled_tools=tool_names(tools),
         ),
         checkpointer=checkpointer or BoundedMemorySaver(),
     )

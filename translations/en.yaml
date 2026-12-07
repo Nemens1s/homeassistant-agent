@@ -233,3 +233,15 @@ configuration:
       skills ship in the image. Drop markdown files into the skills folder
       (see docs/examples/skills/ for the format) and turn this on to let the
       agent load them with load_skill.
+  hassil_enabled:
+    name: Template commands (HassIL)
+    description: >-
+      Match common commands against Home Assistant's own sentence templates,
+      in every language listed under Languages, before any translation or
+      model call. A match runs the ai_* action your mapping file names for
+      it. Needs actions enabled and a mapping file. Off by default.
+  hassil_mapping_path:
+    name: Template command mapping file
+    description: >-
+      YAML file mapping Home Assistant intents to ai_* actions. Default
+      /config/gosling/hassil.yaml; see docs/examples/hassil.yaml.

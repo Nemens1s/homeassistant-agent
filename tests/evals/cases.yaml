@@ -224,3 +224,37 @@
   expect_tool: schedule_at_time
   expect_params:
     at: "18:00"
+
+# HassIL tier: template sentences in each household language, answered at
+# the HTTP edge with no translation and no model call. Needs hassil_enabled,
+# a mapping like docs/examples/hassil.yaml, and the inflected area names as
+# HA area aliases.
+- id: hassil_lights_on
+  min_tier: 2
+  requires_hassil: true
+  prompt: "turn on the lights in the living room"
+  expect_tool: trigger_action
+  expect_path: hassil
+  expect_params:
+    entity_id: script.ai_action_lights_on
+    params: {room: living_room}
+
+- id: hassil_lights_on_2
+  min_tier: 2
+  requires_hassil: true
+  prompt: "включи свет в гостиной"
+  expect_tool: trigger_action
+  expect_path: hassil
+  expect_params:
+    entity_id: script.ai_action_lights_on
+    params: {room: living_room}
+
+- id: hassil_lights_off_3
+  min_tier: 2
+  requires_hassil: true
+  prompt: "lülita elutoas tuled välja"
+  expect_tool: trigger_action
+  expect_path: hassil
+  expect_params:
+    entity_id: script.ai_action_lights_off
+    params: {room: living_room}

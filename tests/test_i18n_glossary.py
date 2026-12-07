@@ -238,3 +238,14 @@ def test_placeholder_format_is_bracketed():
 
     assert placeholder(1) == "[E1]"
     assert PLACEHOLDER_RE.findall("turn on [E1] in [E2]") == ["[E1]", "[E2]"]
+
+
+async def test_load_glossary_can_be_limited_to_a_few_entities():
+    ws = FakeWS()
+    g = await load_glossary(ws, FakeRest(), LANGUAGES, entity_ids={"light.concorde"})
+    assert g.protect("вітальня").hits == ["living_room"]
+    assert g.protect("schalte Konkord ein").hits == ["light.concorde"]
+    asked = []
+    for _, payload in ws.requests:
+        asked.extend(payload["entity_ids"])
+    assert asked == ["light.concorde"]
