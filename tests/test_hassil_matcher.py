@@ -4,8 +4,7 @@ home-assistant-intents templates and a fake home (no HA, no model)."""
 import pytest
 
 from app.i18n.glossary_source import build_glossary
-from app.intents import menu_actions
-from app.intents.mapping import MappingRule, parse_mapping, resolve
+from app.intents.mapping import MappingRule, parse_intent_clauses, resolve, strip_intent_clauses
 from app.intents.matcher import HassilMatcher, english_rewording
 
 LANGUAGES = ["en", "ru", "et"]
@@ -26,18 +25,20 @@ STATES = [
 ]
 ALIASES = {"vacuum.robot_vacuum": ["Roborock"]}
 
-RULES = parse_mapping([
-    {"intent": "HassTurnOn", "domain": "light", "action": "script.ai_action_lights_on",
-     "params": {"room": "{area}"}},
-    {"intent": "HassTurnOff", "domain": "light", "action": "script.ai_action_lights_off",
-     "params": {"room": "{area}"}},
-    {"intent": "HassLightSet", "action": "script.ai_action_set_brightness",
-     "params": {"room": "{area}", "percentage": "{brightness}"}},
-    {"intent": "HassVacuumStart", "name": "vacuum.robot_vacuum",
-     "action": "script.ai_action_send_vacuum", "params": {"room": "all"}},
-    {"intent": "HassVacuumReturnToBase", "name": "vacuum.robot_vacuum",
-     "action": "script.ai_action_stop_vacuum"},
-])
+# The ai_* descriptions, as HA returns them (a folded `>-` block is one line).
+DESCRIPTIONS = {
+    "script.ai_action_lights_on": "Turns on a room's lights. "
+                                  "INTENT: HassTurnOn domain=light room={area} NEEDLE: lights on",
+    "script.ai_action_lights_off": "INTENT: HassTurnOff domain=light room={area}",
+    "script.ai_action_set_brightness":
+        "INTENT: HassLightSet room={area} percentage={brightness} NEEDLE: dim a room",
+    "script.ai_action_send_vacuum":
+        "Sends the vacuum. INTENT: HassVacuumStart name=vacuum.robot_vacuum room=all",
+    "script.ai_action_stop_vacuum": "INTENT: HassVacuumReturnToBase name=vacuum.robot_vacuum",
+}
+RULES = []
+for _action, _description in DESCRIPTIONS.items():
+    RULES.extend(parse_intent_clauses(_description, _action))
 
 MENU = {
     "script.ai_action_lights_on": "Lights On",
@@ -50,8 +51,8 @@ MENU = {
 
 @pytest.fixture(scope="module")
 def matcher():
-    matcher = HassilMatcher(LANGUAGES, RULES)
-    matcher.set_actions(MENU)
+    matcher = HassilMatcher(LANGUAGES)
+    matcher.set_menu(RULES, MENU)
     matcher.set_glossary(build_glossary(AREAS, ENTITIES, STATES, LANGUAGES,
                                         entity_aliases=ALIASES))
     return matcher
@@ -104,33 +105,34 @@ def test_a_name_far_from_any_known_one_is_not_corrected(matcher):
     assert matcher.match("start the blender") is None
 
 
-def test_rules_whose_action_is_not_on_the_menu_are_ignored(caplog):
-    matcher = HassilMatcher(["en"], RULES)
+def test_a_rule_whose_action_may_not_fire_is_ignored():
+    matcher = HassilMatcher(["en"])
     menu = dict(MENU)
     del menu["script.ai_action_lights_on"]
-    with caplog.at_level("WARNING", logger="agent.intents"):
-        matcher.set_actions(menu)
+    matcher.set_menu(RULES, menu)
     matcher.set_glossary(build_glossary(AREAS, ENTITIES, STATES, ["en"]))
-    assert "script.ai_action_lights_on" in caplog.text
     assert matcher.match("turn on the bedroom lights") is None
     assert matcher.match("turn off the bedroom lights") is not None
 
 
 def test_a_language_without_templates_is_skipped():
-    matcher = HassilMatcher(["en", "xx"], RULES)
+    matcher = HassilMatcher(["en", "xx"])
     assert matcher.languages == ["en"]
 
 
-def test_startup_logs_the_intents_loaded_per_language(caplog):
+def test_the_intents_loaded_per_language_are_logged_when_they_change(caplog):
+    matcher = HassilMatcher(["en", "ru"])
     with caplog.at_level("INFO", logger="agent.intents"):
-        HassilMatcher(["en", "ru"], RULES)
+        matcher.set_menu(RULES, MENU)
+        matcher.set_menu(RULES, MENU)
+    assert caplog.text.count("hassil: loaded intents") == 1
     assert "en=['HassLightSet'" in caplog.text
     assert "ru=[" in caplog.text
 
 
 def test_no_rules_means_no_match():
-    matcher = HassilMatcher(["en"], [])
-    matcher.set_actions(MENU)
+    matcher = HassilMatcher(["en"])
+    matcher.set_menu([], MENU)
     matcher.set_glossary(build_glossary(AREAS, ENTITIES, STATES, ["en"]))
     assert matcher.match("turn on the bedroom lights") is None
 
@@ -155,16 +157,16 @@ def test_english_rewording_of_brightness_and_named_targets():
         == "set position the Robot Vacuum"
 
 
-def test_nothing_fires_before_the_menu_is_checked():
-    matcher = HassilMatcher(["en"], RULES)
+def test_nothing_fires_before_the_menu_is_read():
+    matcher = HassilMatcher(["en"])
     matcher.set_glossary(build_glossary(AREAS, ENTITIES, STATES, ["en"]))
     assert matcher.match("turn off the lights", area_id="bedroom", area_name="Bedroom") is None
 
 
 def test_a_one_word_name_the_glossary_skips_still_matches():
     states = [{"entity_id": "vacuum.robot_vacuum", "attributes": {"friendly_name": "Roborock"}}]
-    matcher = HassilMatcher(["en"], RULES)
-    matcher.set_actions(MENU)
+    matcher = HassilMatcher(["en"])
+    matcher.set_menu(RULES, MENU)
     # No alias: the glossary leaves a one-word name out.
     glossary = build_glossary(AREAS, ENTITIES, states, ["en"])
     matcher.set_glossary(glossary, {"vacuum.robot_vacuum": "Roborock"})
@@ -174,7 +176,8 @@ def test_a_one_word_name_the_glossary_skips_still_matches():
 
 
 def test_a_named_entity_with_no_name_is_reported(caplog):
-    matcher = HassilMatcher(["en"], RULES)
+    matcher = HassilMatcher(["en"])
+    matcher.set_menu(RULES, MENU)
     with caplog.at_level("WARNING", logger="agent.intents"):
         matcher.set_glossary(build_glossary(AREAS, [], [], ["en"]), {})
     assert "no name in HA for vacuum.robot_vacuum" in caplog.text
@@ -182,14 +185,29 @@ def test_a_named_entity_with_no_name_is_reported(caplog):
 
 # ---------- mapping ----------
 
-def test_a_rule_needs_an_ai_action():
-    rules = parse_mapping([
-        {"intent": "HassTurnOn", "action": "light.turn_on"},
-        {"intent": "HassTurnOn"},
-        "nonsense",
-        {"intent": "HassTurnOn", "action": "Script.AI_Action_Lights_On"},
-    ])
-    assert [rule.action for rule in rules] == ["script.ai_action_lights_on"]
+def test_intent_clauses_are_read_from_a_folded_description():
+    rules = parse_intent_clauses(
+        "Lights. INTENT: HassTurnOn domain=light room={area} NEEDLE: lights on "
+        "INTENT: HassTurnOff name=Light.Desk", "script.ai_action_x")
+    assert rules == [
+        MappingRule("HassTurnOn", "script.ai_action_x", domain="light", params={"room": "{area}"}),
+        MappingRule("HassTurnOff", "script.ai_action_x", name="light.desk"),
+    ]
+
+
+def test_a_clause_without_an_intent_name_is_skipped(caplog):
+    with caplog.at_level("WARNING", logger="agent.intents"):
+        rules = parse_intent_clauses("INTENT: turn on lights", "script.ai_action_x")
+    assert rules == []
+    assert "script.ai_action_x" in caplog.text
+
+
+def test_intent_clauses_never_reach_needle():
+    from app.needle.menu import needle_description
+
+    text = "Turns on lights. INTENT: HassTurnOn domain=light room={area} NEEDLE: lights on"
+    assert needle_description(text) == "lights on"
+    assert strip_intent_clauses("Stop. INTENT: HassVacuumReturnToBase") == "Stop."
 
 
 def test_resolve_needs_every_placeholder_filled():
@@ -207,30 +225,13 @@ def test_resolve_refuses_two_applicable_rules():
     assert resolve(rules, "HassTurnOn", {}) is None
 
 
-def test_menu_actions_lists_what_trigger_action_may_run():
-    states = [
-        {"entity_id": "script.ai_action_lights_on", "attributes": {"friendly_name": "AI Action: Lights On"}},
-        {"entity_id": "script.ai_lights_dim", "state": "off", "attributes": {"friendly_name": "Dim"}},
-        {"entity_id": "automation.ai_night", "state": "on", "attributes": {"friendly_name": "Night"}},
-        # Turned off in HA: the action matcher's menu leaves it out too.
-        {"entity_id": "automation.ai_morning", "state": "off", "attributes": {}},
-        {"entity_id": "script.ai_action_notify", "attributes": {}},
-        {"entity_id": "light.kitchen", "attributes": {}},
-    ]
-    assert menu_actions(states, exclude="script.ai_action_notify") == {
-        "script.ai_action_lights_on": "Lights On",
-        "script.ai_lights_dim": "Dim",
-        "automation.ai_night": "Night",
-    }
-
-
 # ---------- second review round ----------
 
 def test_names_are_literal_text_not_templates():
     areas = AREAS + [{"area_id": "office", "name": "Office (desk", "aliases": []},
                      {"area_id": "den", "name": "Den [x]", "aliases": []}]
-    matcher = HassilMatcher(["en"], RULES)
-    matcher.set_actions(MENU)
+    matcher = HassilMatcher(["en"])
+    matcher.set_menu(RULES, MENU)
     # An unbalanced bracket must not break the refresh.
     matcher.set_glossary(build_glossary(areas, ENTITIES, STATES, ["en"]))
     assert matcher.match("turn on the bedroom lights") is not None
@@ -238,57 +239,68 @@ def test_names_are_literal_text_not_templates():
     assert matcher.match("turn on the den lights") is None
 
 
-def test_two_applicable_rules_fall_through_even_if_one_is_off_the_menu():
-    rules = RULES + parse_mapping([
-        {"intent": "HassTurnOn", "action": "automation.ai_all_on", "params": {"room": "{area}"}},
-    ])
-    matcher = HassilMatcher(["en"], rules)
-    # automation.ai_all_on is turned off, so it is not on the menu.
-    matcher.set_actions(MENU)
+def test_two_applicable_rules_fall_through_even_if_one_is_turned_off():
+    rules = RULES + parse_intent_clauses("INTENT: HassTurnOn room={area}", "automation.ai_all_on")
+    matcher = HassilMatcher(["en"])
+    # automation.ai_all_on is turned off, so it may not fire.
+    matcher.set_menu(rules, MENU)
     matcher.set_glossary(build_glossary(AREAS, ENTITIES, STATES, ["en"]))
     assert matcher.match("turn on the bedroom lights") is None
 
 
-def test_a_rule_with_a_list_name_or_domain_is_skipped():
-    rules = parse_mapping([
-        {"intent": "HassVacuumStart", "name": ["vacuum.a", "vacuum.b"],
-         "action": "script.ai_action_send_vacuum"},
-        {"intent": "HassTurnOn", "domain": ["light", "switch"], "action": "script.ai_action_lights_on"},
-    ])
-    assert rules == []
-
-
 def test_the_missing_name_warning_is_logged_once(caplog):
-    matcher = HassilMatcher(["en"], RULES)
+    matcher = HassilMatcher(["en"])
+    matcher.set_menu(RULES, MENU)
     with caplog.at_level("WARNING", logger="agent.intents"):
         matcher.set_glossary(build_glossary(AREAS, [], [], ["en"]), {})
         matcher.set_glossary(build_glossary(AREAS, [], [], ["en"]), {})
     assert caplog.text.count("no name in HA") == 1
 
 
-def _settings(tmp_path, **kwargs):
+def _settings(**kwargs):
     from app.config import Settings
 
-    mapping = tmp_path / "hassil.yaml"
-    mapping.write_text("- intent: HassTurnOn\n  action: script.ai_action_lights_on\n")
-    kwargs.setdefault("hassil_mapping_path", str(mapping))
     return Settings(_env_file=None, allow_actions=True, hassil_enabled=True,
                     languages=["en", "ru"], **kwargs)
 
 
-def test_only_english_is_matched_when_the_language_layer_is_off(tmp_path):
+def test_only_english_is_matched_when_the_language_layer_is_off():
     from app.intents import build_hassil_matcher
 
-    assert build_hassil_matcher(_settings(tmp_path)).languages == ["en"]
-    on = build_hassil_matcher(_settings(tmp_path, language_layer_enabled=True))
+    assert build_hassil_matcher(_settings()).languages == ["en"]
+    on = build_hassil_matcher(_settings(language_layer_enabled=True))
     assert on.languages == ["en", "ru"]
 
 
-def test_no_matcher_without_rules(tmp_path):
-    from app.intents import build_hassil_matcher
+# ---------- reading the rules from HA ----------
 
-    empty = tmp_path / "empty.yaml"
-    empty.write_text("")
-    assert build_hassil_matcher(_settings(tmp_path, hassil_mapping_path=str(empty))) is None
-    assert build_hassil_matcher(
-        _settings(tmp_path, hassil_mapping_path=str(tmp_path / "missing.yaml"))) is None
+class FakeMenuProvider:
+    def __init__(self, items):
+        self.items = items
+
+    async def get(self, states=None):
+        from app.needle.menu import Menu
+
+        return Menu(items=tuple(self.items), signature="x")
+
+
+async def test_refresh_reads_rules_from_the_ai_descriptions():
+    from app.intents import refresh_actions
+    from app.needle.menu import MenuItem
+
+    items = []
+    for action, description in DESCRIPTIONS.items():
+        items.append(MenuItem(entity_id=action, name="AI Action: " + MENU[action],
+                              intents=tuple(parse_intent_clauses(description, action))))
+    items.append(MenuItem(entity_id="automation.ai_all_off", name="All Off",
+                          intents=tuple(parse_intent_clauses(
+                              "INTENT: HassTurnOff room={area}", "automation.ai_all_off"))))
+    states = [{"entity_id": "automation.ai_all_off", "state": "off"}]
+    matcher = HassilMatcher(["en"])
+    await refresh_actions(matcher, FakeMenuProvider(items), states)
+    matcher.set_glossary(build_glossary(AREAS, ENTITIES, STATES, ["en"]))
+
+    hit = matcher.match("turn on the bedroom lights")
+    assert (hit.entity_id, hit.name) == ("script.ai_action_lights_on", "Lights On")
+    # The turned-off automation's rule still counts: "turn off" is ambiguous.
+    assert matcher.match("turn off the bedroom lights") is None

@@ -227,7 +227,7 @@
 
 # HassIL tier: template sentences in each household language, answered at
 # the HTTP edge with no translation and no model call. Needs hassil_enabled,
-# a mapping like docs/examples/hassil.yaml, and the inflected area names as
+# INTENT: lines on the ai_* scripts (docs/template-commands.md), and the inflected area names as
 # HA area aliases.
 - id: hassil_lights_on
   min_tier: 2

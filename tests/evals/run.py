@@ -33,7 +33,7 @@ from app.constants import WRITE_DOMAINS
 from app.ha.rest import RestClient
 from app.ha.websocket import WebSocketClient
 from app.i18n.glossary_source import load_glossary
-from app.intents import build_hassil_matcher, refresh_actions, refresh_names
+from app.intents import build_hassil_matcher, build_menu_provider, refresh_actions, refresh_names
 from app.memory.store import NoteStore
 from app.tools import registry
 from app.tools.adapter import build_tools
@@ -246,7 +246,8 @@ async def _hassil_matcher(settings, ctx: ToolContext):
     if glossary is None:
         print("warning: websocket unavailable; the HassIL tier is off for this run")
         return None
-    refresh_actions(matcher, states, settings.notify_action)
+    await refresh_actions(matcher, build_menu_provider(ctx.rest, ctx.ws, settings.notify_action),
+                          states)
     refresh_names(matcher, states, glossary)
     return matcher
 

@@ -1,19 +1,23 @@
-"""The table from a matched HassIL intent to one `ai_*` action.
+"""Which `ai_*` action a matched HassIL intent runs.
 
-The table is home-specific (it mirrors the household's `ai_*` scripts), so
-it is a user-supplied YAML file, not code. Each rule:
+The rules live in Home Assistant, in the description of each `ai_*` script
+or automation, one `INTENT:` clause per intent the action answers:
 
-    - intent: HassTurnOn          # required
-      domain: light               # optional: the matched domain must equal it
-      name: vacuum.robot          # optional: the matched entity must equal it
-      action: script.ai_action_lights_on   # required, an ai_* entity_id
-      params:                     # optional
-        room: "{area}"            # "{slot}" is filled from the match
-        mode: quick               # anything else is passed as is
+    description: >-
+      Turns on the lights in a room.
+      INTENT: HassTurnOn domain=light room={area}
 
-A param whose slot the match did not fill makes the rule not apply. A match
-fires only when exactly one rule applies. Never raises on a bad file: a
-broken rule is logged and skipped.
+After the intent name come `key=value` pairs, up to the first word without
+an `=`:
+  domain=…  the matched domain must equal it (light, vacuum, …)
+  name=…    the matched entity must be this entity_id; only entities some
+            rule names are matchable by name at all
+  anything else is a script field: "{slot}" is filled from the match
+  ({area}, {brightness}, …), any other value is passed as is.
+
+A field whose slot the match did not fill makes the rule not apply. A match
+fires only when exactly one rule applies. Never raises: a malformed clause
+is logged and skipped.
 """
 
 from __future__ import annotations
@@ -21,15 +25,21 @@ from __future__ import annotations
 import logging
 import re
 from dataclasses import dataclass, field
-from pathlib import Path
 
-import yaml
-
-from app.constants import AI_AUTOMATION_PREFIX, AI_SCRIPT_PREFIX
+from app.constants import INTENT_MARKER
 
 log = logging.getLogger("agent.intents")
 
 _PLACEHOLDER_RE = re.compile(r"^\{(\w+)\}$")
+# The marker, the intent name, then key=value pairs up to the first word
+# without "=" (HA folds a multi-line description into one line).
+_CLAUSE_RE = re.compile(
+    re.escape(INTENT_MARKER) + r"\s*(Hass\w+)((?:\s+[\w-]+=\S+)*)"
+)
+_PAIR_RE = re.compile(r"([\w-]+)=(\S+)")
+# What strip_intent_clauses removes: the marker and its whole clause, even a
+# malformed one (no Hass… name), so none of it reaches Needle.
+_STRIP_RE = re.compile(re.escape(INTENT_MARKER) + r"\s*\S*((?:\s+[\w-]+=\S+)*)")
 
 
 @dataclass(frozen=True)
@@ -49,64 +59,37 @@ class Resolved:
     params: dict
 
 
-def _rule(raw, index: int) -> MappingRule | None:
-    if not isinstance(raw, dict):
-        log.warning("hassil: mapping rule %d is not a mapping; skipped", index)
-        return None
-    intent = raw.get("intent")
-    action = raw.get("action")
-    if not isinstance(intent, str) or not isinstance(action, str):
-        log.warning("hassil: mapping rule %d needs `intent` and `action`; skipped", index)
-        return None
-    action = action.strip().lower()
-    if not (action.startswith(AI_SCRIPT_PREFIX) or action.startswith(AI_AUTOMATION_PREFIX)):
-        log.warning("hassil: mapping rule %d: %s is not an ai_* action; skipped", index, action)
-        return None
-    for key in ("domain", "name"):
-        value = raw.get(key)
-        if value is not None and not isinstance(value, str):
-            log.warning("hassil: mapping rule %d: `%s` must be one string; skipped", index, key)
-            return None
-    params = raw.get("params") or {}
-    if not isinstance(params, dict):
-        log.warning("hassil: mapping rule %d: `params` is not a mapping; skipped", index)
-        return None
-    return MappingRule(
-        intent=intent.strip(),
-        action=action,
-        domain=raw.get("domain") or None,
-        name=raw.get("name") or None,
-        params=dict(params),
-    )
-
-
-def parse_mapping(raw) -> list[MappingRule]:
-    """The rules in an already loaded YAML document."""
-    if raw is None:
-        return []
-    if not isinstance(raw, list):
-        log.warning("hassil: the mapping file must be a list of rules; nothing loaded")
-        return []
+def parse_intent_clauses(description: str, action: str) -> list[MappingRule]:
+    """The rules the `INTENT:` clauses of *action*'s HA description declare."""
     rules = []
-    for index, item in enumerate(raw):
-        rule = _rule(item, index)
-        if rule is not None:
-            rules.append(rule)
+    if not description or INTENT_MARKER not in description:
+        return rules
+    found = 0
+    for clause in _CLAUSE_RE.finditer(description):
+        found += 1
+        domain = None
+        name = None
+        params = {}
+        for key, value in _PAIR_RE.findall(clause.group(2)):
+            if key == "domain":
+                domain = value
+            elif key == "name":
+                name = value.lower()
+            else:
+                params[key] = value
+        rules.append(MappingRule(intent=clause.group(1), action=action,
+                                 domain=domain, name=name, params=params))
+    if found < description.count(INTENT_MARKER):
+        log.warning("hassil: %s has an %s clause without a Hass… intent name; skipped",
+                    action, INTENT_MARKER)
     return rules
 
 
-def load_mapping(path: str) -> list[MappingRule]:
-    """The rules in *path*; empty (and a warning) when it is missing or broken."""
-    file = Path(path)
-    if not file.exists():
-        log.warning("hassil: no mapping file at %s — nothing will match", path)
-        return []
-    try:
-        raw = yaml.safe_load(file.read_text(encoding="utf-8"))
-    except (OSError, yaml.YAMLError):
-        log.warning("hassil: could not read %s — nothing will match", path, exc_info=True)
-        return []
-    return parse_mapping(raw)
+def strip_intent_clauses(description: str) -> str:
+    """*description* without its `INTENT:` clauses (they are for the agent)."""
+    if not description or INTENT_MARKER not in description:
+        return description
+    return " ".join(_STRIP_RE.sub(" ", description).split())
 
 
 def slot_value(value):

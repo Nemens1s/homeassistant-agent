@@ -39,7 +39,7 @@ from app.ha.websocket import WebSocketClient
 from app.health import DOWN, UNKNOWN, ServiceHealth
 from app.i18n import build_language_adapter
 from app.i18n.glossary_source import load_glossary
-from app.intents import build_hassil_matcher, refresh_actions, refresh_names
+from app.intents import build_hassil_matcher, build_menu_provider, refresh_actions, refresh_names
 from app.i18n.store import LangOverlay
 from app.memory.store import NoteStore
 from app.needle.factory import build_fast_path_backend
@@ -73,15 +73,18 @@ async def _refresh_glossary_forever(language, ws, rest, languages,
     lists. A failed read keeps the current glossary (fail open)."""
     filled = False
     last_error = None
+    menu_provider = None
+    if hassil is not None:
+        menu_provider = build_menu_provider(rest, ws, notify_action)
     while True:
         try:
             states = None
             entity_ids = None
             if hassil is not None:
-                # One state list for both: the menu check needs no websocket,
-                # so rules are checked even while the registries are unreadable.
+                # One state list for both: the ai_* menu (and the INTENT:
+                # rules in its descriptions) is read before the registries.
                 states = await rest.list_states()
-                refresh_actions(hassil, states, notify_action)
+                await refresh_actions(hassil, menu_provider, states)
                 if not language.enabled:
                     # HassIL alone needs the areas and the entities its rules
                     # name, not every entity's aliases.

@@ -2,13 +2,13 @@
 
 One `hassil.Intents` per configured language, loaded from the templates the
 `home-assistant-intents` package bundles and limited to the intents the
-mapping table names. The `area` and `name` slot lists come from the registry
+`ai_*` descriptions declare (`INTENT:` clauses, see mapping.py). The `area` and `name` slot lists come from the registry
 glossary (names and HA aliases, per language) and are swapped in whole on
 every glossary refresh, so a request in flight keeps the lists it started
 with.
 
 A match counts only when it covers a whole template and resolves to exactly
-one mapping rule. That is also the deferral guard: no template has a
+one rule. That is also the deferral guard: no template has a
 "when …" / "after …" clause, so such a sentence never matches and the agent
 handles it. Never raises: any error is a miss.
 """
@@ -59,7 +59,8 @@ class HassilMatch:
 
 @dataclass
 class _Language:
-    intents: Intents
+    # None while no ai_* description declares an intent this language has.
+    intents: Intents | None
     slot_lists: dict = field(default_factory=dict)
     # Every spelling in the slot lists, lowercased, for the STT correction.
     spellings: set[str] = field(default_factory=set)
@@ -165,34 +166,28 @@ def _correct(text: str, spellings: set[str]) -> str | None:
 
 
 class HassilMatcher:
-    def __init__(self, languages: list[str], rules: list[MappingRule]) -> None:
-        self._all_rules = list(rules)
-        # The ai_* menu (entity_id -> display name); None until set_actions
-        # has run, and nothing fires before then.
-        self._action_names: dict[str, str] | None = None
+    def __init__(self, languages: list[str]) -> None:
+        # Every rule the ai_* descriptions declare, and the actions that may
+        # fire now (entity_id -> display name). Nothing fires before set_menu.
+        self._rules: list[MappingRule] = []
+        self._action_names: dict[str, str] = {}
+        self._wanted: frozenset[str] = frozenset()
         self._english_names: dict[str, str] = {}
-        self._missing: set[str] | None = None
         self._unnamed: set[str] | None = None
         self._languages: dict[str, _Language] = {}
-        wanted = set()
-        for rule in rules:
-            wanted.add(rule.intent)
         for language in languages:
             if language in self._languages:
                 continue
             try:
-                intents = _load_intents(language, wanted)
+                has_templates = get_intents(language) is not None
             except Exception:
                 log.warning("hassil: could not load the %s templates", language, exc_info=True)
                 continue
-            if intents is None:
-                log.info("hassil: no templates for language %s; skipped", language)
+            if not has_templates:
+                log.info("hassil: Home Assistant has no templates for language %s; skipped",
+                         language)
                 continue
-            self._languages[language] = _Language(intents, _empty_slot_lists())
-        loaded = []
-        for language, state in self._languages.items():
-            loaded.append(f"{language}={sorted(state.intents.intents)}")
-        log.info("hassil: loaded intents %s", " ".join(loaded) or "(none)")
+            self._languages[language] = _Language(None, _empty_slot_lists())
 
     @property
     def languages(self) -> list[str]:
@@ -202,28 +197,41 @@ class HassilMatcher:
     def named_entities(self) -> set[str]:
         """The entity ids some rule names; the only ones matchable by name."""
         named = set()
-        for rule in self._all_rules:
+        for rule in self._rules:
             if rule.name:
                 named.add(rule.name)
         return named
 
-    def set_actions(self, actions: dict[str, str]) -> None:
-        """The current ai_* menu (*actions*: entity_id → display name). A
-        rule whose action is not on it never fires; those are logged.
+    def set_menu(self, rules: list[MappingRule], actions: dict[str, str]) -> None:
+        """The rules every ai_* description declares, and the actions that may
+        fire now (*actions*: entity_id -> display name; an automation turned
+        off in HA is left out).
 
-        Rules are not filtered here: a match is resolved over every rule
-        first, so two applicable rules still fall through even when one of
-        them points at an action that is off."""
-        missing = set()
-        for rule in self._all_rules:
-            if rule.action not in actions:
-                missing.add(rule.action)
-        # Refreshes repeat every few minutes; log only when the set changes.
-        if missing != self._missing and missing:
-            log.warning("hassil: mapped actions not on the ai_* menu, ignored: %s",
-                        ", ".join(sorted(missing)))
-        self._missing = missing
+        A match is resolved over every rule before the action check, so two
+        applicable rules still fall through when one points at an action
+        that is off. Templates are reloaded only when the set of declared
+        intents changes."""
+        wanted = set()
+        for rule in rules:
+            wanted.add(rule.intent)
+        wanted = frozenset(wanted)
+        if wanted != self._wanted:
+            self._load(wanted)
+            self._wanted = wanted
+        self._rules = list(rules)
         self._action_names = dict(actions)
+
+    def _load(self, wanted: frozenset[str]) -> None:
+        loaded = []
+        for language, state in self._languages.items():
+            try:
+                state.intents = _load_intents(language, wanted)
+            except Exception:
+                log.warning("hassil: could not load the %s templates", language, exc_info=True)
+                state.intents = None
+            if state.intents is not None:
+                loaded.append(f"{language}={sorted(state.intents.intents)}")
+        log.info("hassil: loaded intents %s", " ".join(loaded) or "(none)")
 
     def set_glossary(self, glossary, friendly: dict[str, str] | None = None) -> None:
         """Rebuild the area and name slot lists from *glossary*. Names are
@@ -291,6 +299,8 @@ class HassilMatcher:
             context = {"area": {"value": area_id, "text": area_name}}
         hits = []
         for language, state in self._languages.items():
+            if state.intents is None:
+                continue
             try:
                 hit = self._match_language(text, language, state, context)
             except Exception:
@@ -326,7 +336,7 @@ class HassilMatcher:
             slots=slots,
             entity_id=found.rule.action,
             params=found.params,
-            name=(self._action_names or {}).get(found.rule.action, ""),
+            name=self._action_names.get(found.rule.action, ""),
             english=english,
         )
 
@@ -344,7 +354,7 @@ class HassilMatcher:
         name = slots.get("name")
         if isinstance(name, str) and "." in name and "domain" not in slots:
             slots["domain"] = name.split(".", 1)[0]
-        found = resolve(self._all_rules, result.intent.name, slots)
-        if found is None or found.rule.action not in (self._action_names or {}):
+        found = resolve(self._rules, result.intent.name, slots)
+        if found is None or found.rule.action not in self._action_names:
             return None
         return result.intent.name, slots, found

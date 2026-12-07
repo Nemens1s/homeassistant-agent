@@ -103,9 +103,11 @@ class in `app/config.py`; in the addon container it reads
   `docs/superpowers/specs/2026-09-29-multilingual-language-layer-design.md`.
 - `intents/` — the HassIL tier (off by default, `hassil_enabled`). `ChatTurn`
   matches the UNTRANSLATED message against HA's sentence templates
-  (`home-assistant-intents`, only the intents the user's mapping YAML names)
-  for every configured language; slot lists come from the registry glossary
-  (refreshed with it). A hit resolving to exactly one rule skips lang-mt and
+  (`home-assistant-intents`, only the intents declared by `INTENT:` clauses
+  in `ai_*` descriptions, read via `MenuProvider`) for every configured
+  language (English only when the language layer is off); slot lists come
+  from the registry glossary (refreshed with it). User guide:
+  `docs/template-commands.md`. A hit resolving to exactly one rule skips lang-mt and
   puts the call in `configurable`; `HassilMiddleware` (inside Telemetry,
   outside ActionMatch) turns it into a synthetic `trigger_action`
   (`gosling.path=hassil`). Whole-template matching is the deferral guard.

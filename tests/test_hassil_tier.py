@@ -63,7 +63,7 @@ class FakeAgent:
 
 def _settings(**kwargs):
     # The tier's predicate needs actions on; the app's own matcher is None
-    # (no mapping file), so each test installs one.
+    # (no HA to read rules from), so each test installs one.
     kwargs.setdefault("allow_actions", True)
     kwargs.setdefault("hassil_enabled", True)
     return Settings(
@@ -78,8 +78,8 @@ def _settings(**kwargs):
 
 
 def _matcher():
-    matcher = HassilMatcher(LANGUAGES, RULES)
-    matcher.set_actions(MENU)
+    matcher = HassilMatcher(LANGUAGES)
+    matcher.set_menu(RULES, MENU)
     matcher.set_glossary(build_glossary(AREAS, ENTITIES, STATES, LANGUAGES,
                                         entity_aliases=ALIASES))
     return matcher

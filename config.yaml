@@ -89,6 +89,5 @@ schema:
   vacuum_entity: "str?"
   skills_enabled: "bool?"
   hassil_enabled: "bool?"
-  hassil_mapping_path: "str?"
   notify_action: "str"
   extra_instructions: "str?"

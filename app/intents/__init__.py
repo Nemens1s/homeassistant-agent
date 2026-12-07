@@ -8,13 +8,12 @@ import logging
 from app.constants import AI_AUTOMATION_PREFIX, AI_SCRIPT_PREFIX
 from app.degraded.formatters import display_action_name
 from app.i18n.glossary_source import friendly_names
-from app.intents.mapping import load_mapping
 from app.intents.matcher import HassilMatch, HassilMatcher
 
 log = logging.getLogger("agent.intents")
 
 __all__ = ["HassilMatch", "HassilMatcher", "build_hassil_matcher", "hassil_active",
-           "hassil_runs", "menu_actions", "refresh_actions", "refresh_names"]
+           "hassil_runs", "build_menu_provider", "refresh_actions", "refresh_names"]
 
 
 def hassil_active(settings) -> bool:
@@ -33,49 +32,59 @@ def hassil_runs(settings, enabled_tools) -> bool:
 
 
 def build_hassil_matcher(settings) -> HassilMatcher | None:
-    """The matcher for *settings*, or None when the tier is off or the
-    mapping has no rules. Its slot lists start empty; the refresh fills them
-    from HA.
+    """The matcher for *settings*, or None when the tier is off. It starts
+    with no rules and empty slot lists; the refresh fills them from HA.
 
     With the language layer off only English is matched: a match in another
     language would get an English reply tagged with that language, and no
     record of what the user actually said."""
     if not hassil_active(settings):
         return None
-    rules = load_mapping(settings.hassil_mapping_path)
-    if not rules:
-        log.warning("hassil: no mapping rules; the tier is off")
-        return None
     languages = list(settings.languages)
     if not settings.language_layer_enabled:
         languages = ["en"]
-    return HassilMatcher(languages, rules)
+    return HassilMatcher(languages)
 
 
-def menu_actions(states: list[dict], exclude: str = "") -> dict[str, str]:
-    """{entity_id: display name} of every ai_* action trigger_action may
-    run, except automations that are turned off (as the action matcher's
-    menu does)."""
-    actions = {}
+def _every_action(description: str) -> bool:
+    return True
+
+
+def build_menu_provider(rest, ws, notify_action: str = ""):
+    """Reads every ai_* action with its HA description (where the INTENT:
+    clauses are). Disabled automations stay on it: their rules still count
+    when deciding whether a match is ambiguous; refresh_actions keeps them
+    from firing."""
+    # Imported here: app.needle.menu imports app.intents.mapping.
+    from app.needle.menu import MenuProvider
+
+    return MenuProvider(rest, ttl_s=0, prefixes=(AI_AUTOMATION_PREFIX, AI_SCRIPT_PREFIX),
+                        ws=ws, exclude=(notify_action,), opt_in=_every_action)
+
+
+def _turned_off(states: list[dict]) -> set[str]:
+    off = set()
     for state in states or []:
         if not isinstance(state, dict):
             continue
         entity_id = state.get("entity_id") or ""
-        if entity_id == exclude:
-            continue
-        if not (entity_id.startswith(AI_SCRIPT_PREFIX)
-                or entity_id.startswith(AI_AUTOMATION_PREFIX)):
-            continue
         if entity_id.startswith("automation.") and state.get("state") == "off":
-            continue
-        name = (state.get("attributes") or {}).get("friendly_name") or ""
-        actions[entity_id] = display_action_name(name, entity_id)
-    return actions
+            off.add(entity_id)
+    return off
 
 
-def refresh_actions(matcher: HassilMatcher, states: list[dict], notify_action: str = "") -> None:
-    """Point the matcher at the current ai_* menu, read from *states*."""
-    matcher.set_actions(menu_actions(states, exclude=notify_action))
+async def refresh_actions(matcher: HassilMatcher, menu_provider, states: list[dict]) -> None:
+    """Point the matcher at the rules the ai_* descriptions declare and the
+    actions that may fire now. Read errors propagate to the refresh loop."""
+    menu = await menu_provider.get(states)
+    off = _turned_off(states)
+    rules = []
+    actions = {}
+    for item in menu.items:
+        rules.extend(item.intents)
+        if item.entity_id not in off:
+            actions[item.entity_id] = display_action_name(item.name, item.entity_id)
+    matcher.set_menu(rules, actions)
 
 
 def refresh_names(matcher: HassilMatcher, states: list[dict], glossary) -> None:

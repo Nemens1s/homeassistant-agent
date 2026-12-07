@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 
 from app.constants import AI_AUTOMATION_PREFIX, EXACT_MATCH_MARKER, FAST_PATH_MARKERS
 from app.ha.websocket import ws_is_ready
+from app.intents.mapping import parse_intent_clauses, strip_intent_clauses
 
 
 @dataclass(frozen=True)
@@ -22,6 +23,7 @@ class MenuItem:
     description: str = ""  # optional; Needle matches on name + description
     parameters: dict = field(default_factory=dict)
     exact_match: bool = False  # description carries the EXACT-MATCH flag
+    intents: tuple = ()  # MappingRules from the description's INTENT: clauses
 
 
 @dataclass(frozen=True)
@@ -58,8 +60,9 @@ def fast_path_opt_in(ha_description: str) -> bool:
 
 
 def needle_description(ha_description: str) -> str:
-    # The EXACT-MATCH flag is for the agent, never part of Needle's phrases.
-    text = _EXACT_MATCH.sub("", ha_description)
+    # The EXACT-MATCH flag and INTENT: clauses are for the agent, never part
+    # of Needle's phrases.
+    text = strip_intent_clauses(_EXACT_MATCH.sub("", ha_description))
     for marker in FAST_PATH_MARKERS:
         if marker in text:
             return text.split(marker)[-1].strip()
@@ -154,11 +157,14 @@ class MenuProvider:
         self._desc_cache: dict[str, str] = {}
         self._params_cache: dict[str, dict] = {}
 
-    async def get(self) -> Menu:
+    async def get(self, states: list[dict] | None = None) -> Menu:
+        """The menu, cached for the TTL. *states* is a REST state list the
+        caller already has (fetched here when None)."""
         now = time.monotonic()
         if self._cached is not None and (now - self._fetched_at) < self._ttl_s:
             return self._cached
-        states = await self._rest.list_states()
+        if states is None:
+            states = await self._rest.list_states()
         candidates = []
         for state in states:
             entity_id = state.get("entity_id", "")
@@ -202,6 +208,7 @@ class MenuProvider:
                 description=needle_description(description),
                 parameters=self._params_cache.get(entity_id, {}),
                 exact_match=exact_match_opt_in(description),
+                intents=tuple(parse_intent_clauses(description, entity_id)),
             ))
         items.sort(key=_by_id)
         menu = Menu(items=tuple(items), signature=_signature(items))

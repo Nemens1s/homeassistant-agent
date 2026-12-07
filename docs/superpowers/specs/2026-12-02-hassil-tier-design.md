@@ -20,14 +20,16 @@ used: it bypasses the gate, the audit log and the agent's telemetry.
   for every language HA supports; `get_intents(<code>)` returns the dict
   `hassil.Intents.from_dict` loads. Nothing is vendored. A configured
   language the package does not cover is logged and skipped.
-- **Mapping** (`app/intents/mapping.py`). A user-supplied YAML file
-  (`hassil_mapping_path`, default `/config/gosling/hassil.yaml`; example in
-  `docs/examples/hassil.yaml`). One rule per line of the table:
-  `intent` (+ optional `domain`, `name`) → `action` (an `ai_*` entity_id) +
-  `params`, where a param value `"{area}"` / `"{brightness}"` is filled from
-  the matched slot. The table is home-specific, so it is data, not code.
-  Only intents named in the table are loaded: the matcher cannot claim a
-  sentence that has no action.
+- **Mapping** (`app/intents/mapping.py`). Declared in Home Assistant, not
+  in a file: each `ai_*` script or automation lists the commands it answers
+  as `INTENT:` clauses in its description, e.g.
+  `INTENT: HassTurnOn domain=light room={area}` — intent name, optional
+  `domain=` / `name=` conditions, and script fields whose `"{slot}"` values
+  are filled from the match. The descriptions are read through the same
+  `MenuProvider` the fast path uses; the clauses are stripped from what
+  Needle sees. Only declared intents are loaded (reloaded when the set
+  changes): the matcher cannot claim a sentence that has no action. User
+  guide: `docs/template-commands.md`.
 - **Slot lists** (`app/intents/matcher.py`). `area` and `name` are built from
   the registry glossary (area/entity names and their HA aliases, per
   language), rebuilt on every glossary refresh; with the language layer off
@@ -37,12 +39,11 @@ used: it bypasses the gate, the audit log and the agent's telemetry.
   to its friendly name), so "turn on the dishwasher" with no rule does not
   match. The request's area (from Assist's device) is passed as hassil's
   intent context, so "turn off the lights" acts on the room the speaker is in.
-- **Validation.** No rule fires until it has been checked against the
-  `ai_*` menu (any action `trigger_action` may run, minus automations turned
-  off in HA). The check runs on every refresh from the REST state list, so it
-  needs no websocket; that one state list also feeds the glossary. Rules
-  whose action is missing are logged and ignored; the log lists the intents
-  loaded per language.
+- **Refresh.** Every 5 minutes, with the glossary: one REST state list
+  feeds the action menu (and its `INTENT:` rules) and the glossary. Nothing
+  fires before the first read. An automation turned off in HA keeps its
+  rules (they still make a match ambiguous) but never fires. The log lists
+  the intents loaded per language whenever that set changes.
 
 ## Where it runs
 
@@ -65,7 +66,7 @@ is not an enabled tool; the middleware is not built then either.
 One predicate, `hassil_runs` (`hassil_enabled`, `max_tier >= 2` and
 `trigger_action` enabled), decides both whether the edge matches and whether
 the agent carries the middleware, so a call in `configurable` always has a
-middleware to run it. With no mapping rules the matcher is not built. With
+middleware to run it. With
 the language layer off only English is matched: another language would get
 an English reply tagged with that language and no record of what was said.
 

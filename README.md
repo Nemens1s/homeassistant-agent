@@ -124,6 +124,21 @@ Leave the flag off any action whose name could also be read as a status
 question (voice input often has no "?"): "Garage Door Open" must not open the
 garage when someone asks whether it is.
 
+## Template commands
+
+With `hassil_enabled: true`, common commands ("turn on the lights in the
+bedroom") are matched against Home Assistant's own sentence templates in the
+user's own words, in every configured language, with no translation and no
+LLM call. Which `ai_*` action answers which command is declared in the
+action's HA description:
+
+```yaml
+description: "Turns on a room's lights. INTENT: HassTurnOn domain=light room={area}"
+```
+
+Everything is set up in the HA UI; see
+[docs/template-commands.md](docs/template-commands.md).
+
 ## Fast path
 
 An optional low-latency path: an external inference service maps a user

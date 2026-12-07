@@ -13,11 +13,11 @@ minor/major version set by hand in `pyproject.toml` + `config.yaml`
 - Template commands (HassIL tier, `hassil_enabled`, off by default): common
   commands are matched against Home Assistant's own sentence templates in
   the user's own words, in every configured language, before any
-  translation, Needle or LLM call. A match runs the `ai_*` action a mapping
-  file names for that intent (`hassil_mapping_path`, example in
-  `docs/examples/hassil.yaml`) through the usual gate and audit log. Area
-  and device names come from the HA registries; a sentence with no template
-  or no mapped action goes the usual way. Telemetry path: `hassil`.
+  translation, Needle or LLM call. An `ai_*` script or automation declares
+  the commands it answers with `INTENT:` lines in its HA description; a
+  match runs it through the usual gate and audit log. Room and device names
+  come from the HA registries. No config file. Guide:
+  `docs/template-commands.md`. Telemetry path: `hassil`.
 
 ## 0.5.4
 
