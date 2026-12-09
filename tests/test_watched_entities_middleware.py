@@ -43,7 +43,7 @@ async def test_appends_block_to_latest_human_only():
     assert out.messages[0].content == "earlier"
     assert "<home_context>" in out.messages[-1].content
     assert 'vacuum.x "X" = docked' in out.messages[-1].content
-    assert latest.content == "start cleaning when I leave"  # original untouched
+    assert latest.content == "start cleaning when I leave"
 
 
 async def test_over_cap_passes_through():

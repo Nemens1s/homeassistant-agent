@@ -19,17 +19,13 @@ from app.ha.websocket import ws_is_ready
 from app.i18n.glossary import Glossary, GlossaryEntry
 from app.tools.helpers.lookups import area_spellings
 
-# Names shorter than this mask too much ordinary text.
 MIN_NAME_LENGTH = 3
 
-# Entities per get_entries request.
 _GET_ENTRIES_CHUNK = 200
 
 _CYRILLIC_RE = re.compile(r"[Ѐ-ӿ]")
 _CYRILLIC_LANGUAGES = ("ru", "uk", "be", "bg", "sr", "mk", "kk")
 
-# Latin letters that only some languages use, and which ones. A name is
-# tagged when the letters it has leave exactly one configured language.
 _LATIN_LETTERS: dict[str, tuple[str, ...]] = {
     "ä": ("de", "et", "fi", "sv"),
     "ö": ("de", "et", "fi", "sv", "tr", "hu"),
@@ -214,8 +210,6 @@ def build_glossary(
         registered.add(entity_id)
         if _skipped(registry_entry):
             continue
-        # No original_name fallback: for most entities it is only the
-        # suffix ("Temperature") and would mask that ordinary word.
         name = friendly.get(entity_id) or registry_entry.get("name") or ""
         if not isinstance(name, str) or name == entity_id:
             continue
@@ -236,8 +230,6 @@ def build_glossary(
             entries.append(entry)
 
     glossary = Glossary(entries)
-    # Compile the two patterns requests use (inbound: every language,
-    # outbound: English) now, in the refresh, not on a user's request.
     glossary.protect("")
     glossary.protect("", languages=["en"])
     return glossary
@@ -254,8 +246,6 @@ async def _entity_aliases(ws, entities: list[dict]) -> dict[str, list[str]]:
     if not wanted:
         return {}
     aliases: dict[str, list[str]] = {}
-    # Full entries are large; chunk so no reply nears the websocket's 1 MiB
-    # message limit (going over it drops the shared connection).
     for start in range(0, len(wanted), _GET_ENTRIES_CHUNK):
         chunk = wanted[start:start + _GET_ENTRIES_CHUNK]
         result = await ws.request("config/entity_registry/get_entries", entity_ids=chunk)

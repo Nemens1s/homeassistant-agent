@@ -142,8 +142,6 @@ def export_evals(db: str, out: str, labelled_only: bool) -> int:
         cases = []
         for row in rows:
             request_id, input_text, rating, correct_tool, correct_entity_id = row
-            # Thumbs-down without a correction tells us the answer was wrong but
-            # not what it should have been — nothing to assert.
             if rating is not None and rating < 0 and not correct_tool:
                 continue
             case = _eval_case(conn, request_id, input_text, correct_tool, correct_entity_id)

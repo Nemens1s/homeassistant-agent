@@ -1,4 +1,3 @@
-# tests/test_fast_path_middleware.py
 import json
 import pytest
 from types import SimpleNamespace
@@ -82,9 +81,6 @@ async def test_step_after_fastpath_tool_returns_templated_reply():
     mw = FastPathMiddleware(FakeBackend(), _FakeMenu(_MENU), threshold=0.0)
     call_id = FASTPATH_PREFIX + "abc"
     ok = json.dumps({"status": "ok"})
-    # The entity_id is now read from the preceding AIMessage's tool_calls args,
-    # not from ToolMessage.additional_kwargs (which LangGraph does not propagate).
-    # The friendly name travels the same way, via additional_kwargs.
     ai_msg = AIMessage(
         content="",
         tool_calls=[{"name": "trigger_action",
@@ -96,7 +92,6 @@ async def test_step_after_fastpath_tool_returns_templated_reply():
     resp = await mw.awrap_model_call(_request([HumanMessage("x"), ai_msg, tm]), _fail_handler)
     assert isinstance(resp, AIMessage)
     assert "Night" in resp.content
-    # Raw HA entity/service ids must never appear in user-facing / TTS text.
     assert "automation.ai_action_night" not in resp.content
 
 
@@ -306,8 +301,6 @@ async def test_skips_classification_while_fast_path_down():
             self.calls = 0
 
         async def classify(self, message, menu):
-            # Counted, not raised: the middleware swallows classify errors,
-            # so raising here would pass even if the skip were missing.
             self.calls += 1
             return Decision("automation.ai_action_night", 0.9)
 
@@ -353,8 +346,6 @@ async def test_connection_error_marks_fast_path_down():
 
 @pytest.mark.asyncio
 async def test_menu_fetch_error_does_not_mark_fast_path_down():
-    # The menu comes from Home Assistant, not the fast-path service: an HA
-    # hiccup must not take the fast path offline.
     import httpx
     from app.health import DOWN, ServiceHealth
 
@@ -376,7 +367,6 @@ async def test_menu_fetch_error_does_not_mark_fast_path_down():
     assert health.state != DOWN
 
 
-# --- satellite area fills `room` when none is spoken ---
 
 from opentelemetry.sdk.trace import TracerProvider  # noqa: E402
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor  # noqa: E402
@@ -502,7 +492,7 @@ async def test_classifier_sees_raw_utterance(monkeypatch):
 
 async def test_reconnecting_ws_is_not_waited_on(monkeypatch):
     _satellite(monkeypatch, "bedroom")
-    ws = _AreaWs(fail=True)  # would raise if asked: it must not be asked
+    ws = _AreaWs(fail=True)
     ws.connected = False
     calls = []
     original = ws.request_cached

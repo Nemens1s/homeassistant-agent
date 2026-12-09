@@ -65,7 +65,7 @@ async def _did_you_mean(ctx: ToolContext, entity_id: str) -> list[str]:
         for s in states:
             ids.append(s["entity_id"])
         return difflib.get_close_matches(entity_id, ids, n=3, cutoff=0.5)
-    except Exception:  # suggestion is best-effort; never mask the real error
+    except Exception:
         return []
 
 
@@ -94,7 +94,7 @@ async def _invoke_handler(defn, params_model, ctx, kwargs) -> ToolResult:
         return ToolResult.error("domain_not_allowed", str(exc))
     except RuntimeError as exc:
         return ToolResult.error("ha_error", f"Command failed: {exc}.")
-    except Exception as exc:  # terminal guard: nothing may escape into the agent loop
+    except Exception as exc:
         log.exception("tool=%s unexpected error", defn.name)
         return ToolResult.error("internal_error", f"Unexpected error: {exc}.")
 
@@ -133,8 +133,6 @@ async def _ai_gate_block(defn, ctx) -> ToolResult | None:
 def to_structured_tool(
     defn: ToolDefinition, ctx: ToolContext, guard: LoopGuard
 ) -> StructuredTool:
-    # A tool may derive its schema from the runtime context (e.g. an enum built
-    # from files); fall back to the static model otherwise.
     params_model = defn.dynamic_params(ctx) if defn.dynamic_params else defn.params_model
 
     async def _run(config: RunnableConfig = None, **kwargs) -> str:

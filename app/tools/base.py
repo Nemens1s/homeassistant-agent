@@ -24,7 +24,7 @@ class Tier(enum.IntEnum):
 
 @dataclass(slots=True)
 class ToolResult:
-    status: str  # "ok" | "error"
+    status: str
     data: Any = None
     error_code: str | None = None
     error_message: str | None = None
@@ -62,10 +62,6 @@ class ToolDefinition:
     tier: Tier
     handler: Callable[[BaseModel, Any], Awaitable[ToolResult]]
     dynamic_params: Callable[[Any], type[BaseModel]] | None = None
-    # Optional availability probe: async (ctx) -> bool. None means always
-    # available. Used by registry.resolve_enabled to drop tools that have
-    # nothing to act on in this home (e.g. no vacuum entity) — a probe that
-    # raises is treated as available (fail open; see resolve_enabled).
     available: Callable[[Any], Awaitable[bool]] | None = None
 
 

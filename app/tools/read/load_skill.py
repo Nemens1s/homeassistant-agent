@@ -8,8 +8,6 @@ from app.tools.registry import register
 
 
 class Params(BaseModel):
-    # Static fallback (direct handler calls, registry default). The schema the LLM
-    # actually sees is built by build_params_model() from the skill files.
     name: str = Field(description="Skill name exactly as listed in the system prompt")
 
 

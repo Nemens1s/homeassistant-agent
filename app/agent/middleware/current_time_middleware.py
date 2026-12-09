@@ -8,8 +8,6 @@ from langchain_core.messages import SystemMessage
 
 
 def current_time_line() -> str:
-    # Minute precision: every model call inside one run (tool call → result →
-    # answer) sends the same bytes, so llama.cpp's prompt cache still matches.
     now = datetime.now().astimezone()
     return f"Current time: {now.isoformat(timespec='minutes')} ({now.tzname()})"
 
@@ -33,7 +31,7 @@ def append_to_latest_user_turn(messages: list, line: str) -> list | None:
     original = messages[index]
     if isinstance(original.content, str):
         content = original.content + "\n\n" + line
-    elif isinstance(original.content, list):  # multimodal: add a text part
+    elif isinstance(original.content, list):
         content = list(original.content) + [{"type": "text", "text": line}]
     else:
         return None
@@ -53,9 +51,8 @@ class CurrentTimeMiddleware(AgentMiddleware):
         if messages is not None:
             try:
                 return replace(request, messages=messages)
-            except TypeError:  # pragma: no cover — future langchain may drop dataclass
+            except TypeError:  # pragma: no cover
                 return request.override(messages=messages)
-        # No user turn: fall back to the system prompt so the time is never lost.
         base = ""
         if request.system_message is not None:
             base = request.system_message.content + "\n\n"

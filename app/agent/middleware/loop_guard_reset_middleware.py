@@ -10,7 +10,7 @@ def _current_thread_id() -> str:
     """The running graph's thread id; "default" matches the adapter's fallback."""
     try:
         config = get_config()
-    except RuntimeError:  # called outside a graph run (tests)
+    except RuntimeError:
         return "default"
     configurable = config.get("configurable") or {}
     return configurable.get("thread_id", "default")

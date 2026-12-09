@@ -38,7 +38,6 @@ async def test_model_call_records_offered_tools_and_content():
 async def test_telemetry_exception_does_not_break_handler():
     tracer, exp = _tracer_and_spans()
     mw = TelemetryMiddleware(tracer)
-    # .name missing on the tool SimpleNamespace → AttributeError inside _safe_set
     req = SimpleNamespace(messages=[], tools=[SimpleNamespace()])
 
     async def handler(request):
@@ -52,7 +51,6 @@ async def test_telemetry_exception_does_not_break_handler():
 async def test_tool_call_parses_status():
     tracer, exp = _tracer_and_spans()
     mw = TelemetryMiddleware(tracer)
-    # ToolCallRequest.tool_call is a dict with name/id/args keys
     req = SimpleNamespace(
         tool_call={"name": "trigger_action", "id": "fastpath-1", "args": {}}
     )
@@ -98,7 +96,6 @@ async def test_tool_call_records_result_capped():
 
     await mw.awrap_tool_call(req, handler)
     span = [s for s in exp.get_finished_spans() if s.name.startswith("execute_tool")][0]
-    # Result must be capped at 64 KB (65536 bytes)
     assert len(span.attributes["gosling.tool.result"]) <= 65536
     assert span.attributes["gosling.tool.status"] == "ok"
 
@@ -115,7 +112,6 @@ def test_middleware_ordering_with_telemetry():
     class _Menu:
         async def get(self): ...
 
-    # Build a dummy local tracer (do NOT set the global provider)
     exp = InMemorySpanExporter()
     tp = TracerProvider()
     tp.add_span_processor(SimpleSpanProcessor(exp))

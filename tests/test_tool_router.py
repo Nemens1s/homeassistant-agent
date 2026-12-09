@@ -35,7 +35,6 @@ def test_unrelated_query_hides_specialized_tools():
     selected = select_tool_names(ALL_TOOLS, "Turn on the desk lamp")
     assert "get_vacuum_state" not in selected
     assert "get_weather" not in selected
-    # ...but the general + action tools remain
     assert {"list_entities", "trigger_action"} <= selected
 
 
@@ -72,8 +71,8 @@ def test_select_tools_preserves_objects_and_order():
     kept = select_tools(tools, "what's the weather?")
     names = [t.name for t in kept]
     assert "get_weather" in names
-    assert "list_entities" in names  # core
-    assert names == [t.name for t in tools if t.name in names]  # order preserved
+    assert "list_entities" in names
+    assert names == [t.name for t in tools if t.name in names]
 
 
 def test_router_never_hides_the_expected_eval_tool():
@@ -83,7 +82,7 @@ def test_router_never_hides_the_expected_eval_tool():
     for case in CASES:
         expected = case.get("expect_tool")
         if not expected:
-            continue  # expect_not_tool cases have no positive target
+            continue
         selected = select_tool_names(ALL_TOOLS, case["prompt"])
         if expected not in selected:
             failures.append(f"{case['id']}: {expected} hidden for {case['prompt']!r}")
@@ -104,8 +103,6 @@ def test_event_run_offers_notify_user():
     assert "notify_user" in selected
 
 
-# Which tool each quoted example in factory._TOOL_ROUTING points at. A new quoted
-# phrase must be added here, so the invariant can't silently go unchecked.
 ROUTING_PHRASE_TARGETS = {
     "What's in <room>": "list_devices",
     "what devices are in <room>": "list_devices",

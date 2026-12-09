@@ -43,9 +43,6 @@ class ServiceHealth:
         self.last_error: str | None = None
         self._callbacks: list[RecoveryCallback] = []
         self._task: asyncio.Task | None = None
-        # Set by a passive mark_down so the loop re-probes now instead of
-        # sleeping out a long up-interval. Created in start(): constructing a
-        # tracker must not need a running event loop.
         self._wake: asyncio.Event | None = None
 
     @property
@@ -84,7 +81,7 @@ class ServiceHealth:
         self.since = time.time()
         self.last_error = None
         if previous != DOWN:
-            return  # unknown -> up is the first probe, not a recovery
+            return
         log.info("%s: up again after %ss", self.name, downtime_s)
         for callback in self._callbacks:
             try:
@@ -104,8 +101,6 @@ class ServiceHealth:
         if ok:
             await self.mark_up()
         else:
-            # Not mark_down: the probe's own failure must not wake the loop
-            # (that would re-probe in a tight loop).
             self._set_down(error)
 
     def interval(self) -> float:
@@ -119,7 +114,7 @@ class ServiceHealth:
             try:
                 await asyncio.wait_for(self._wake.wait(), timeout=self.interval())
             except TimeoutError:
-                pass  # a normal tick
+                pass
             self._wake.clear()
 
     def start(self) -> None:

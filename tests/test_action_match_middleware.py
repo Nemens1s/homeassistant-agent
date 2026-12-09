@@ -101,10 +101,10 @@ async def test_refused_action_reply_carries_the_gate_message():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("text", [
-    "lights",                      # near tie: no did-you-mean online, just fall through
-    "turn on the lights and music",  # a word outside the action name
-    "is the vacuum stopped?",      # a question
-    "what's the temperature",      # nothing matches
+    "lights",
+    "turn on the lights and music",
+    "is the vacuum stopped?",
+    "what's the temperature",
 ])
 async def test_non_winner_falls_through_to_the_handler(text):
     handler = _Handler()
@@ -139,7 +139,6 @@ async def test_question_falls_through_without_listing_actions():
 
 @pytest.mark.asyncio
 async def test_optional_params_fall_through():
-    # An optional room is the fast path's to fill from the request area.
     rows = [{"entity_id": "script.ai_action_lights_on", "name": "AI Action: Lights On",
              "exact_match": True,
              "params": {"type": "object", "properties": {"room": {"type": "string"}}}}]
@@ -163,7 +162,6 @@ async def test_unflagged_winner_falls_through():
 
 @pytest.mark.asyncio
 async def test_better_unflagged_action_beats_a_flagged_one_that_contains_the_words():
-    # Matched against flagged actions alone, "Bedroom Lights On Dim" would win.
     rows = [
         {"entity_id": "script.ai_action_bedroom_dim", "name": "AI Action: Bedroom Lights On Dim",
          "exact_match": True},
@@ -280,7 +278,6 @@ def test_synthetic_path_names_the_tier():
 async def test_rows_provider_on_the_shared_menu_keeps_enabled_matcher_actions():
     menu = _MenuProvider([
         MenuItem("script.ai_action_lights_on", "AI Action: Lights On"),
-        # The shared menu also carries these; the matcher must not see them.
         MenuItem("automation.ai_action_night", "AI Action: Night", enabled=False),
         MenuItem("script.ai_test_stub", "AI Test Stub"),
     ])

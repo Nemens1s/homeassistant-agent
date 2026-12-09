@@ -20,23 +20,15 @@ SUGGEST_SCORE = 0.50
 MAX_CANDIDATES = 3
 
 _PREFIX = "ai action:"
-# Words that carry no meaning on their own. on/off and start/stop are NOT
-# here: they are exactly what tells "Lights On" from "Lights Off".
 _FILLER = frozenset({
     "please", "can", "could", "you", "the", "a", "an",
     "turn", "switch", "run", "do", "my", "to",
     "in", "of", "for", "at", "into", "with",
 })
-# A text starting with one of these is a question about the home, never an
-# order to change it.
 _QUESTION_WORDS = frozenset({
     "is", "are", "did", "does", "do", "was", "were", "what", "why", "when",
     "how", "which", "who", "can", "could", "will", "would", "should",
 })
-# "can you ..." / "could you ..." is a request, never a question, whatever
-# the punctuation: voice STT adds a "?" to it (Parakeet) or never punctuates
-# (Zipformer). "will you open the garage door?" and "would you ..." stay
-# questions (they can ask about intent), as do "can the ...", "will it ...".
 _POLITE_MODALS = frozenset({"can", "could"})
 _NON_WORD = re.compile(r"[^\w\s]")
 
@@ -65,7 +57,6 @@ def score(query: str, name: str) -> float:
     if not query_words or not name_words:
         return 0.0
     jaccard = len(query_words & name_words) / len(query_words | name_words)
-    # Sorted, so word order ("lights on" vs "on lights") does not matter.
     query_text = " ".join(sorted(query_words))
     name_text = " ".join(sorted(name_words))
     ratio = difflib.SequenceMatcher(None, query_text, name_text).ratio()
@@ -127,7 +118,7 @@ def _row_name(row: dict) -> str:
 
 def _by_score(pair: tuple[float, int]) -> tuple[float, int]:
     value, index = pair
-    return (-value, index)  # best first; ties keep input order
+    return (-value, index)
 
 
 def match_action(text: str, rows: list[dict]) -> Match:
@@ -135,8 +126,6 @@ def match_action(text: str, rows: list[dict]) -> Match:
         question = True
     else:
         question = False
-        # Drop the whole polite prefix ("please can you") so only the
-        # command itself is scored and covered.
         text = _strip_polite_request(text)
     scored = []
     index = 0

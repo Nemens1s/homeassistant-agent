@@ -21,7 +21,6 @@ from app.agent.run_scope import hassil_call_from_running_graph
 from app.telemetry import conventions
 
 HASSIL_PREFIX = conventions.HASSIL_PREFIX
-# The "model" of the synthetic response; telemetry counts the path by it.
 HASSIL_MODEL = conventions.HASSIL_MODEL
 
 
@@ -30,7 +29,6 @@ class HassilMiddleware(AgentMiddleware):
         messages = request.messages
         last = messages[-1] if messages else None
 
-        # Step after the HassIL tool call → templated reply.
         if is_synthetic_result(last, HASSIL_PREFIX):
             return templated_reply(messages)
 

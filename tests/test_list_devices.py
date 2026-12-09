@@ -41,7 +41,7 @@ async def test_list_devices_all():
     assert result.status == "ok"
     names = [d["name"] for d in result.data["devices"]]
     assert "Hue Bulb" in names
-    assert "My Sensor" in names  # name_by_user takes priority
+    assert "My Sensor" in names
     assert "Unassigned Hub" in names
     assert result.data["total"] == 3
 

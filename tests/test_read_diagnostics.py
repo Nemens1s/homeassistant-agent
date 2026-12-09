@@ -51,8 +51,6 @@ async def test_get_history_compacts_rows():
         _ctx(),
     )
     assert result.status == "ok"
-    # UTC rows from HA are converted to the local zone so they match the agent's
-    # injected current time (which is local).
     assert result.data["rows"] == [
         {"state": "off", "at": to_local_iso("2026-07-12T20:00:00+00:00")},
         {"state": "on", "at": to_local_iso("2026-07-12T21:00:00+00:00")},
@@ -61,14 +59,13 @@ async def test_get_history_compacts_rows():
 
 async def test_get_history_defaults_range_to_last_24h():
     defn = registry.get("get_history")
-    # range is optional — a small model may omit it entirely.
     result = await defn.handler(defn.params_model(entity_id="light.kitchen"), _ctx())
     assert result.status == "ok"
 
 
 async def test_get_history_rejects_freetext_timestamp():
     defn = registry.get("get_history")
-    with pytest.raises(Exception):  # ValidationError — timestamps are no longer accepted
+    with pytest.raises(Exception):
         defn.params_model(entity_id="light.kitchen", range="2026-07-12T00:00:00")
 
 
@@ -78,7 +75,6 @@ async def test_get_activity_rows():
     assert result.status == "ok"
     assert len(result.data["rows"]) == 2
     assert result.data["rows"][0]["entity_id"] == "light.kitchen"
-    # UTC 'when' from HA is converted to local zone.
     assert result.data["rows"][0]["at"] == to_local_iso("2026-07-12T21:00:00+00:00")
 
 
@@ -133,7 +129,7 @@ async def test_get_history_open_range_passes_none_end_time():
         defn.params_model(entity_id="light.kitchen", range="last_24h"), ctx
     )
     assert captured["end_time"] is None
-    assert "T" in captured["start_time"]  # a resolved ISO8601 timestamp
+    assert "T" in captured["start_time"]
 
 
 async def test_get_activity_yesterday_passes_closed_window():

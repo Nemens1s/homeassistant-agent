@@ -74,7 +74,7 @@ async def test_stream_events_merges_extra_configurable():
         async def astream(self, payload, config=None, stream_mode=None):
             seen["config"] = config
             return
-            yield  # makes this an async generator
+            yield
 
     async for _event in stream_events(
         Agent(), "hi", "t1", 5, extra_configurable={"gosling_language": "de"}

@@ -93,7 +93,7 @@ async def test_menu_includes_scripts_with_parameters():
     item = menu.items[0]
     assert item.entity_id == "script.ai_action_lights_on"
     assert item.parameters["properties"]["room"]["enum"] == ["living_room"]
-    assert item.description == "turn on room lights."  # NEEDLE-stripped
+    assert item.description == "turn on room lights."
 
 
 async def test_signature_changes_when_parameters_change():
@@ -116,7 +116,7 @@ async def test_menu_excludes_listed_entities():
         {"entity_id": "script.ai_action_stop_vacuum", "attributes": {}},
     ]
     rest = FakeRest(states, {
-        "ai_action_notify": {"description": "NEEDLE: notify."},  # opted in, still excluded
+        "ai_action_notify": {"description": "NEEDLE: notify."},
         "ai_action_stop_vacuum": {"description": "NEEDLE: stop the vacuum."},
     })
     provider = MenuProvider(
@@ -138,7 +138,7 @@ async def test_menu_keeps_only_opted_in_actions():
     configs = {
         "ai_action_lights_on": {"description": "Turns on lights. NEEDLE: turn on the lights."},
         "ai_action_fast": {"description": "FAST-PATH: start the coffee machine."},
-        "ai_action_notify": {"description": "Sends a push notification."},  # no marker
+        "ai_action_notify": {"description": "Sends a push notification."},
     }
     provider = MenuProvider(FakeRest(states, configs), prefixes=(AI_SCRIPT_PREFIX_ACTION,))
     menu = await provider.get()
@@ -224,7 +224,6 @@ async def test_exact_match_menu_keeps_flagged_actions_and_skips_off_automations(
     ids = []
     for item in menu.items:
         ids.append(item.entity_id)
-    # Scripts are "off" while idle: skip_disabled only drops automations.
     assert ids == ["script.ai_action_lights_on", "script.ai_action_stop_vacuum"]
 
 

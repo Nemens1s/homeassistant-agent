@@ -15,18 +15,12 @@ from app.i18n.adapter import NoopLanguageAdapter
 @dataclass
 class ToolContext:
     settings: Settings
-    rest: Any  # RestClient; typed loosely so tests can pass fakes
-    ws: Any = None  # WebSocketClient | None
-    # None (the default) means "derive from settings.skills_path"; set in
-    # __post_init__ so it tracks per-instance settings. Tests pass an explicit
-    # path to override.
+    rest: Any
+    ws: Any = None
     skills_dir: Path | None = None
     audit: Any = None
-    notes: Any = None  # NoteStore | None — None when the note store is unavailable
-    lang: Any = field(default_factory=NoopLanguageAdapter)  # fail-open translation for harness text
-    # MenuProvider of every ai_* action (disabled automations included,
-    # marked), shared by the strict action matcher and the HassIL tier so
-    # each action's config is read once. None: each builds its own.
+    notes: Any = None
+    lang: Any = field(default_factory=NoopLanguageAdapter)
     action_menu: Any = None
 
     def __post_init__(self) -> None:

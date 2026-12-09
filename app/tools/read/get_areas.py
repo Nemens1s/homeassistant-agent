@@ -25,7 +25,6 @@ async def handler(params: Params, ctx) -> ToolResult:
         )
     areas = await ctx.ws.request_cached("config/area_registry/list")
 
-    # Mode 1: just the names — no device/entity walk needed.
     if not params.include_devices:
         names = []
         for a in areas:
@@ -38,8 +37,6 @@ async def handler(params: Params, ctx) -> ToolResult:
         if not d.get("disabled_by"):
             devices.append(d)
 
-    # Mode 2: full topology — every room with its device names. No entity IDs;
-    # those are too numerous and overflow the context window for large installs.
     area_names = {}
     for a in areas:
         area_names[a["area_id"]] = a["name"]

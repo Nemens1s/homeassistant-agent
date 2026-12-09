@@ -17,12 +17,7 @@ from app.config import Settings
 
 log = logging.getLogger("agent.llm")
 
-# Generations on modest hardware can exceed a minute, so reads get 300 s. A
-# dead or powered-off host must fail in seconds, so connecting gets 3 s —
-# never use httpx defaults, which would wait out the OS connect timeout.
 LLM_HTTP_TIMEOUT = httpx.Timeout(300.0, connect=3.0)
-# One retry rides out a blip; the SDK default (2, with backoff) multiplies an
-# outage into minutes.
 LLM_MAX_RETRIES = 1
 
 
@@ -57,7 +52,7 @@ def _openai_compat_kwargs(settings: Settings) -> dict:
         "model": settings.llm_model or "model",
         "temperature": settings.temperature,
         "top_p": settings.top_p,
-        "api_key": settings.api_key or "none",  # some local servers require a non-empty dummy
+        "api_key": settings.api_key or "none",
         "base_url": settings.llm_url or None,
         "max_tokens": settings.num_predict or None,
         "seed": settings.seed,
@@ -73,7 +68,6 @@ def _build_openai_compat(settings: Settings) -> BaseChatModel:
     return ReasoningChatOpenAI(**_openai_compat_kwargs(settings))
 
 
-# Provider -> builder. Anything not listed falls back to _build_openai_compat.
 _BUILDERS = {
     "llamacpp": _build_llamacpp,
 }

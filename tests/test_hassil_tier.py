@@ -62,8 +62,6 @@ class FakeAgent:
 
 
 def _settings(**kwargs):
-    # The tier's predicate needs actions on; the app's own matcher has no rules
-    # (no HA to read rules from), so each test installs one.
     kwargs.setdefault("allow_actions", True)
     kwargs.setdefault("hassil_enabled", True)
     return Settings(
@@ -102,7 +100,6 @@ def test_a_hit_skips_inbound_translation_and_carries_the_call():
         resp = client.post("/api/chat", json={"message": "включи свет в спальне"})
 
     body = resp.json()
-    # One MT call only: the reply going out. Nothing was translated in.
     assert [call["tgt"] for call in mt.calls] == ["ru"]
     assert agent.seen == ["turn on the lights in the Bedroom"]
     call = agent.configs[0][HASSIL_CALL_KEY]
@@ -164,7 +161,6 @@ def test_the_tier_is_off_by_default():
         assert client.app.state.hassil is None
 
 
-# ---------- middleware ----------
 
 def _request(messages):
     return SimpleNamespace(messages=messages, tools=[], runtime=None)

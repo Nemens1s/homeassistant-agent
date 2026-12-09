@@ -120,7 +120,6 @@ async def test_low_confidence_falls_back_to_the_thread_prior(glossary):
 
     assert inbound.language == "de"
     assert inbound.source == "thread_prior"
-    # The uncertain translation is redone with the prior as an explicit source.
     assert client.calls[2]["src"] == "de"
     assert inbound.english_text == "the light"
 
@@ -133,7 +132,6 @@ async def test_low_confidence_without_a_prior_uses_the_default_language(glossary
 
     assert inbound.language == "en"
     assert inbound.source == "default"
-    # Default is English, so the original text goes to the agent untranslated.
     assert inbound.english_text == "hmm"
     assert inbound.translated is False
 
@@ -238,16 +236,15 @@ async def test_thread_priors_are_bounded(glossary, monkeypatch):
     client = FakeMT(responses)
     adapter = _adapter(client, glossary)
 
-    for i in range(4):  # one more thread than the cap
+    for i in range(4):
         await adapter.inbound("hallo wie gehts", thread_id=f"t{i}")
     await adapter.inbound("hallo wie gehts", thread_id="t0")
     await adapter.inbound("hallo wie gehts", thread_id="t3")
 
-    assert client.calls[4]["prior"] is None  # t0 was the oldest: evicted
+    assert client.calls[4]["prior"] is None
     assert client.calls[5]["prior"] == "de"
 
 
-# ---------- local detector + per-person prior ----------
 
 class FakeDetector:
     """Answers every text with one fixed detection."""
@@ -304,7 +301,6 @@ async def test_local_detection_updates_the_thread_prior(glossary):
 
 
 async def test_unsure_local_detection_goes_to_lang_mt(glossary):
-    # Two languages: the top score is always >= 0.5, so 0.6 is not "sure".
     client = FakeMT([MT("hello how are you", src="fr")])
     adapter = _local_adapter(client, glossary, ("en", 0.6))
 

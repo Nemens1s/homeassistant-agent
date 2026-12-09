@@ -29,7 +29,6 @@ def _ha_errors_as_http():
     except (ConnectionError, httpx.HTTPError) as exc:
         raise HTTPException(status_code=503, detail=f"Could not reach Home Assistant: {exc}")
     except RuntimeError as exc:
-        # The websocket raises RuntimeError when HA answers success=False.
         raise HTTPException(status_code=503, detail=f"Home Assistant refused the command: {exc}")
 
 

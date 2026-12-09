@@ -121,12 +121,12 @@ async def test_confirmation_suppressed_when_toggle_off(store):
 
 
 async def test_failed_action_notifies_even_when_suppressed(store):
-    rest = FakeRest(switch="off")  # the adapter gate refuses the action
+    rest = FakeRest(switch="off")
     note = _add(store, action=STOP)
     runner, _ = _runner(store, rest, event_confirmations_enabled=False)
     await runner.run(STATE_TRIGGER, [note])
     sent = _notifications(rest)
-    assert sent == []  # notify_user is gated by the same switch...
+    assert sent == []
     outcome, result = _outcome(store, note.id)
     assert outcome == "failed"
     assert "turned off" in result
@@ -281,7 +281,7 @@ async def test_one_task_crashing_does_not_stop_the_others(store):
     second = _add(store, action=STOP)
     runner, _ = _runner(store, rest, event_confirmations_enabled=False)
     runner._ctx.audit = BrokenAudit()
-    await runner.run(STATE_TRIGGER, [first, second])  # must not raise
+    await runner.run(STATE_TRIGGER, [first, second])
     assert _outcome(store, first.id) == ("failed", "internal error")
     assert _outcome(store, second.id)[0] == "done"
 
@@ -297,7 +297,7 @@ async def test_action_name_survives_an_empty_state_body(store):
     note = _add(store, action=STOP)
     runner, _ = _runner(store, rest)
     await runner.run(STATE_TRIGGER, [note])
-    assert _outcome(store, note.id)[0] in ("done", "failed")  # recorded, no crash
+    assert _outcome(store, note.id)[0] in ("done", "failed")
 
 
 async def test_ai_action_alias_prefix_is_stripped_from_the_name(store):

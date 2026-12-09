@@ -28,23 +28,21 @@ from app.tools.adapter import LoopGuard, to_structured_tool
 log = logging.getLogger("agent.events")
 
 EVENTS_THREAD_ID = "events"
-_NOTIFY_LIMIT = 500  # notify_user's message max_length
+_NOTIFY_LIMIT = 500
 _ACTION_TOOLS = ("trigger_action", "notify_user")
 _ALIAS_PREFIX = "AI Action:"
 
 
 @dataclass(frozen=True, slots=True)
 class Trigger:
-    kind: str  # "state" | "time"
+    kind: str
     entity_id: str = ""
     from_state: str = ""
     to_state: str = ""
-    at: str = ""  # time triggers: the clock reading, "HH:MM DD-MM-YYYY"
+    at: str = ""
 
 
 def _one_line(text: str) -> str:
-    # A task is data. Collapsing whitespace keeps it on its own line, so it
-    # can never start a line that looks like a harness instruction.
     return " ".join(text.split())
 
 
@@ -62,8 +60,6 @@ def build_event_message(trigger: Trigger, notes: list) -> str:
         lines.append(f'- #{note.id}: "{_one_line(note.instruction)}"')
     lines.append("Carry out each task now using your tools (list_actions, then trigger_action).")
     lines.append("When done, call notify_user once with a short summary of what you did.")
-    # One thread holds every event run; earlier [EVENT] messages in its history
-    # are already done and must never be acted on again (tasks are one-shot).
     lines.append("Act only on the tasks in this message; earlier [EVENT] messages are already handled.")
     lines.append("Do not ask questions; nobody is reading this thread live.")
     return "\n".join(lines)
@@ -71,9 +67,9 @@ def build_event_message(trigger: Trigger, notes: list) -> str:
 
 class EventRunner:
     def __init__(self, get_agent: Callable[[], Any], settings, ctx) -> None:
-        self._get_agent = get_agent  # a getter, so a swapped app.state.agent is honoured
+        self._get_agent = get_agent
         self._settings = settings
-        self._ctx = ctx  # the app's ToolContext: same clients the agent's tools use
+        self._ctx = ctx
         self._lock = asyncio.Lock()
 
     async def run(self, trigger: Trigger, notes: list) -> None:
@@ -87,11 +83,8 @@ class EventRunner:
             if agent_tasks:
                 await self._run_agent(trigger, agent_tasks)
 
-    # ---------- direct path ----------
     def _config(self, note) -> dict:
         configurable = {"thread_id": EVENTS_THREAD_ID}
-        # Suppression is decided here, sentence by sentence; notify_user itself
-        # is never told to suppress on the direct path.
         configurable.update(scope_configurable(note.language, False))
         return {"configurable": configurable}
 
@@ -102,14 +95,10 @@ class EventRunner:
         except Exception:
             name = None
         if name and name.lower().startswith(_ALIAS_PREFIX.lower()):
-            # House convention: scripts are aliased "AI Action: …"; the user
-            # should read "Done: Stop Vacuum.", not "Done: AI Action: Stop Vacuum."
             name = name[len(_ALIAS_PREFIX):].strip()
         return name or "the scheduled action"
 
     async def _run_direct_safely(self, note) -> None:
-        # One task failing (audit DB, odd HA reply, ...) must neither reach the
-        # listener nor stop the other tasks: they are already marked fired.
         try:
             await self._run_direct(note)
         except Exception:
@@ -118,7 +107,6 @@ class EventRunner:
                 self._ctx.notes.record_outcome(note.id, "failed", "internal error")
 
     async def _run_direct(self, note) -> None:
-        # A fresh guard per task: two tasks with the same action must both run.
         guard = LoopGuard()
         trigger_tool = to_structured_tool(registry.get("trigger_action"), self._ctx, guard)
         notify_tool = to_structured_tool(registry.get("notify_user"), self._ctx, guard)
@@ -155,13 +143,11 @@ class EventRunner:
         self._ctx.notes.record_outcome(note.id, outcome, result)
         log.info("events: task %s %s (%s)", note.id, outcome, result)
 
-    # ---------- LLM fallback ----------
     async def _run_agent(self, trigger: Trigger, notes: list) -> None:
         note_ids = []
         for note in notes:
             note_ids.append(note.id)
         configurable = {"thread_id": EVENTS_THREAD_ID}
-        # Oldest task first (store order): its language is the batch's language.
         configurable.update(
             scope_configurable(notes[0].language, not self._settings.event_confirmations_enabled)
         )
@@ -202,7 +188,7 @@ def _this_run(messages: list) -> list:
     start = 0
     for index, message in enumerate(messages):
         if getattr(message, "type", None) == "human":
-            start = index + 1  # the last human message is this run's [EVENT]
+            start = index + 1
     return messages[start:]
 
 

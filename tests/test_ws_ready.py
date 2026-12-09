@@ -84,6 +84,5 @@ async def test_needle_menu_skips_registry_while_reconnecting():
     ws = _HangingWS()
     provider = MenuProvider(Rest(), prefixes=("automation.ai_action", AI_SCRIPT_PREFIX_ACTION), ws=ws)
     menu = await provider.get()
-    # No registry → no description → not opted in; the point is it did not wait.
     assert menu.items == ()
-    assert ws.calls == []  # no 10s stall waiting on a reconnecting socket
+    assert ws.calls == []

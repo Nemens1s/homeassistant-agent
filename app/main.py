@@ -54,15 +54,9 @@ _FRONTEND_DIR = Path(__file__).parent.parent / "frontend"
 
 log = logging.getLogger("agent")
 
-# App loggers that should reach stdout. Uvicorn configures only its own
-# loggers, so without this every agent.* INFO line (tool audit, event
-# matches, firings) is silently dropped and only warnings get through.
 _APP_LOGGERS = ("agent", "fast_path")
 
-# How often tool availability probes re-run (see registry.refresh_enabled).
 _TOOLS_REFRESH_SECONDS = 300
-# The glossary follows registry edits on the same cadence; until the first
-# successful read (HA down at boot) it retries sooner.
 _GLOSSARY_REFRESH_SECONDS = 300
 _GLOSSARY_RETRY_SECONDS = 15
 
@@ -76,8 +70,6 @@ async def _refresh_glossary_forever(language, ws, rest, languages,
     filled = False
     last_error = None
     while True:
-        # Nothing below can finish without the websocket (the glossary needs
-        # the registries); skip the REST reads until it is back.
         if not ws_is_ready(ws):
             await asyncio.sleep(_GLOSSARY_RETRY_SECONDS)
             continue
@@ -85,13 +77,9 @@ async def _refresh_glossary_forever(language, ws, rest, languages,
             states = None
             entity_ids = None
             if hassil is not None:
-                # One state list for both: the ai_* menu (and the INTENT:
-                # rules in its descriptions) is read before the registries.
                 states = await rest.list_states()
                 await refresh_actions(hassil, action_menu, states)
                 if not language.enabled:
-                    # HassIL alone needs the areas and the entities its rules
-                    # name, not every entity's aliases.
                     entity_ids = hassil.named_entities
             glossary = await load_glossary(ws, rest, languages, states=states,
                                            entity_ids=entity_ids)
@@ -106,7 +94,6 @@ async def _refresh_glossary_forever(language, ws, rest, languages,
                 filled = True
                 last_error = None
         except Exception as exc:
-            # The same failure repeats every retry; log its traceback once.
             if repr(exc) != last_error:
                 log.warning("lang: glossary refresh failed; keeping the current one",
                             exc_info=True)
@@ -125,7 +112,7 @@ def _configure_app_logging() -> None:
     for name in _APP_LOGGERS:
         logger = logging.getLogger(name)
         if logger.handlers:
-            continue  # idempotent: create_app may run more than once
+            continue
         handler = logging.StreamHandler()
         handler.setFormatter(formatter)
         logger.addHandler(handler)
@@ -167,32 +154,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                           allowed_write_domains=write_domains)
         audit = AuditSink(cfg.audit_db_path)
         ws: WebSocketClient | None = WebSocketClient(cfg.ws_url, cfg.ha_token)
-        # Language adapter lives at the HTTP edge only; a no-op instance when
-        # the layer is off, so the handlers never branch on config.
         language = build_language_adapter(cfg)
         app.state.language = language
-        # Native-text overlay for /api/history. It lives in the
-        # checkpoint DB, so it only exists when threads are durable — in-memory
-        # threads do not survive the reload it exists to fix.
         overlay = None
         if cfg.language_layer_enabled and cfg.checkpoint_db_path:
             overlay = LangOverlay(cfg.checkpoint_db_path)
         app.state.lang_overlay = overlay
-        # Memory notes share the checkpoint DB file (in-memory when it is unset).
         note_store = NoteStore(cfg.checkpoint_db_path)
         notes = note_store if note_store.available else None
         app.state.notes = notes
 
-        # Nothing leaves the LAN: kill LangSmith env vars.
         os.environ.pop("LANGSMITH_TRACING", None)
         os.environ.pop("LANGCHAIN_TRACING_V2", None)
 
-        # Initialise telemetry provider (None when disabled or DB unwritable).
         telemetry_provider = init_telemetry(cfg)
         app.state.telemetry = telemetry_provider
 
-        # Open a second conn for snapshot registration and the labels write path.
-        # (The exporter conn is owned by BatchSpanProcessor and is not reusable here.)
         snapshot_conn = None
         if telemetry_provider is not None and cfg.telemetry_db_path:
             try:
@@ -200,8 +177,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             except Exception:
                 log.warning("telemetry: could not open snapshot conn; skipping snapshot registration")
 
-        # Expose the labels/snapshot conn on app.state so POST /api/labels can
-        # write to the same DB.  None when telemetry is disabled or DB failed to open.
         app.state.telemetry_store = snapshot_conn
 
         health_client = None
@@ -213,19 +188,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             try:
                 await ws.start(connect_timeout=cfg.ws_connect_timeout)
             except Exception as exc:
-                # Keep the client: it reconnects in the background, so a slow HA
-                # boot degrades the websocket tools (and event notes) only until
-                # HA is up, not until the add-on restarts.
                 log.warning("websocket not connected yet (%s) — retrying in the background", exc)
                 ws.start_background()
 
-            # Resolve "auto" llm_provider (and llama.cpp's real num_ctx) now
-            # that we know the backend is reachable (or not). cfg stays the
-            # unresolved closure variable from create_app; everything below
-            # this point uses run_cfg.
             run_cfg = await resolve_llm_settings(cfg)
 
-            # One client for every health probe; closed in `finally`.
             health_client = httpx.AsyncClient()
             unresolved = needs_reresolve(cfg, run_cfg)
             initial = DOWN if unresolved else UNKNOWN
@@ -235,12 +202,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.llm_health = llm_health
 
             ctx = ToolContext(settings=run_cfg, rest=rest, ws=ws, audit=audit, notes=notes, lang=language)
-            # One reader of every ai_* action's config, shared by the strict
-            # action matcher and the HassIL tier.
             ctx.action_menu = every_action_menu(rest, ws, run_cfg.notify_action)
-            # Load the tool registry before building the fast path: it guards on
-            # registry.get("trigger_action"), and build_agent (which also
-            # loads the registry) runs later. load_all is idempotent.
             registry.load_all()
             enabled = await registry.resolve_enabled(ctx)
             app.state.enabled_tools = enabled
@@ -256,7 +218,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 )
             app.state.fp_health = fp_health
 
-            # Build telemetry tuple for build_agent when enabled.
             telemetry_arg = None
             if telemetry_provider is not None:
                 tracer = get_tracer()
@@ -282,14 +243,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     ctx, enabled, llm_health, fast_path=fast_path, fp_health=fp_health,
                 )
 
-                # Only an `auto` provider that could not be identified at boot
-                # needs re-resolving; an explicit provider never changes. Once
-                # resolved, the flag goes False for good.
                 still_unresolved = [unresolved]
 
                 def _rebuild_agent(settings: Settings) -> None:
-                    # Runs already in flight finish on the old agent; the
-                    # event runner reads app.state.agent at fire time.
                     app.state.agent = build_agent(
                         settings, ctx, checkpointer=checkpointer, fast_path=fast_path,
                         telemetry=telemetry_arg, enabled=enabled, fast_path_health=fp_health,
@@ -309,8 +265,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     still_unresolved[0] = False
 
                 async def _refresh_tools_forever() -> None:
-                    # Availability probes ran once above; a half-booted HA (no
-                    # vacuum.* yet, say) would hide those tools until restart.
                     while True:
                         await asyncio.sleep(_TOOLS_REFRESH_SECONDS)
                         try:
@@ -331,15 +285,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 if fp_health is not None:
                     fp_health.start()
 
-                # Event-triggered notes: the runner reads app.state.agent at fire
-                # time, the listener subscribes now (or on the first connect).
                 runner = EventRunner(lambda: app.state.agent, run_cfg, ctx)
                 listener = EventListener(ws, notes, runner, run_cfg, rest)
                 await listener.start()
                 app.state.event_listener = listener
 
-                # Daily pruning of old telemetry, idle threads and audit rows. Threads are
-                # only pruned when they are durable (checkpoint_db_path set).
                 activity = None
                 if run_cfg.checkpoint_db_path:
                     try:
@@ -355,7 +305,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 try:
                     yield
                 finally:
-                    # Stop before the checkpointer closes: a prune uses it.
                     retention.stop()
                     if activity is not None:
                         activity.close()
@@ -389,7 +338,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(notes_api.router)
     app.include_router(telemetry_api.router)
 
-    # Mounted last so /api/* wins. Frontend must use relative fetch paths
-    # ("api/chat", not "/api/chat") — HA ingress serves us under a prefix.
     app.mount("/", StaticFiles(directory=_FRONTEND_DIR, html=True), name="frontend")
     return app

@@ -52,7 +52,7 @@ async def _validate_script_params(ctx, object_id: str, provided: dict):
     try:
         cfg = await ctx.rest.get_script_config(object_id)
     except Exception:
-        return None  # can't validate -> let the script's guards handle it
+        return None
     if cfg is None:
         return None
     schema = fields_to_parameters(cfg.get("fields") or {})

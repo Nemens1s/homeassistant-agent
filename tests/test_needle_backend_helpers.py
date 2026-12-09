@@ -16,11 +16,10 @@ def _menu(*ids):
 def test_tool_name_strips_prefix_and_sanitises():
     assert _tool_name("automation.ai_goodnight") == "goodnight"
     assert _tool_name("automation.ai_movie_time") == "movie_time"
-    assert _tool_name("automation.ai_2nd floor") == "a_2nd_floor"  # digit-first + space
+    assert _tool_name("automation.ai_2nd floor") == "a_2nd_floor"
 
 
 def test_build_name_map_is_unique_and_reversible():
-    # Two ids that sanitise to the same base must get distinct tool names.
     menu = _menu("automation.ai_movie-time", "automation.ai_movie.time")
     mapping = _build_name_map(menu)
     assert len(mapping) == 2

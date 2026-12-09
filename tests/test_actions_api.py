@@ -42,7 +42,6 @@ ENTITY_REGISTRY = [
         "original_name": "AI Action: Music",
         "disabled_by": "user",
     },
-    # non-AI entities should be excluded
     {
         "entity_id": "automation.morning_routine",
         "name": None,
@@ -73,7 +72,6 @@ STATES = [
         "state": "off",
         "attributes": {"friendly_name": "AI Action: Lights On"},
     },
-    # script.ai_action_music is entity-disabled → not in states
 ]
 
 
@@ -120,7 +118,6 @@ def test_get_actions_returns_ai_automations_and_scripts():
         "script.ai_action_lights_on",
         "script.ai_action_music",
     }
-    # non-AI entities excluded
     assert "automation.morning_routine" not in entity_ids
     assert "light.kitchen" not in entity_ids
 

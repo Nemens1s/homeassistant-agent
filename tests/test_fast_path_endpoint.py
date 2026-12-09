@@ -26,7 +26,7 @@ class ScriptedModel(FakeMessagesListChatModel):
 
 
 class FakeRest:
-    async def get_state(self, entity_id):  # AI-actions switch reads on → gate passes
+    async def get_state(self, entity_id):
         return {"entity_id": entity_id, "state": "on", "attributes": {}}
 
     async def call_service(self, domain, service, entity_id=None, data=None):
@@ -38,9 +38,8 @@ class FakeRest:
 
 async def test_fast_path_hit_persists_full_turn(monkeypatch):
     registry._reset_for_tests()
-    settings = Settings(_env_file=None, allow_actions=True)  # tier-2 → trigger_action registered
+    settings = Settings(_env_file=None, allow_actions=True)
     ctx = ToolContext(settings=settings, rest=FakeRest(), ws=None)
-    # Scripted with an entry that must NOT be consumed (the fast path short-circuits).
     model = ScriptedModel(responses=[AIMessage(content="LLM SHOULD NOT RUN")])
     monkeypatch.setattr(factory_mod, "build_llm", lambda s: model)
     agent = factory_mod.build_agent(
@@ -56,7 +55,6 @@ async def test_fast_path_hit_persists_full_turn(monkeypatch):
     assert isinstance(msgs[1], AIMessage) and msgs[1].tool_calls
     assert isinstance(msgs[2], ToolMessage)
     assert isinstance(msgs[3], AIMessage)
-    # Reply uses the menu item's friendly name, never the raw entity_id.
     assert "Night" in msgs[3].content
     assert "automation.ai_action_night" not in msgs[3].content
     assert msgs[3].content != "LLM SHOULD NOT RUN"
@@ -70,7 +68,6 @@ async def test_fast_path_decline_falls_through_to_llm(monkeypatch):
     registry._reset_for_tests()
     settings = Settings(_env_file=None, allow_actions=True)
     ctx = ToolContext(settings=settings, rest=FakeRest(), ws=None)
-    # No entity_id returned by the backend → falls through regardless of threshold.
     model = ScriptedModel(responses=[AIMessage(content="LLM ran the fallback")])
     monkeypatch.setattr(factory_mod, "build_llm", lambda s: model)
     agent = factory_mod.build_agent(

@@ -12,8 +12,6 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-# NLLB's sentencepiece vocabulary has no ⟦ or ⟧ — they become <unk> and the
-# placeholder is destroyed at tokenization. Brackets survive.
 PLACEHOLDER_OPEN = "["
 PLACEHOLDER_CLOSE = "]"
 
@@ -76,8 +74,6 @@ class Glossary:
 
     def __init__(self, entries: list[GlossaryEntry]) -> None:
         self._entries = entries
-        # Keyed by the sorted language filter; None matches every language.
-        # Typically two keys are ever used (all languages, and English).
         self._matchers: dict[tuple[str, ...] | None, _Matcher] = {}
 
     def __len__(self) -> int:
@@ -93,8 +89,6 @@ class Glossary:
         if matcher is not None:
             return matcher
 
-        # Each distinct form once, first entry wins. A Latin name listed under
-        # every language is still matched only once.
         by_form: dict[str, GlossaryEntry] = {}
         for entry in self._entries:
             for language, forms in entry.forms.items():
@@ -107,15 +101,11 @@ class Glossary:
 
         pattern = None
         if by_form:
-            # Longest first, so "living room" wins over "room" at the same
-            # spot. Whole words only: "Sun" must not match inside "Sunday".
             ordered = sorted(by_form, key=len, reverse=True)
             alternatives = []
             for form in ordered:
                 alternatives.append(re.escape(form))
             pattern = re.compile(
-                # A dot between word characters joins them too, so the
-                # "kitchen" in "light.kitchen" is part of an entity_id.
                 r"(?<!\w)(?<!\w\.)(?:" + "|".join(alternatives) + r")(?!\w)(?!\.\w)",
                 re.IGNORECASE,
             )

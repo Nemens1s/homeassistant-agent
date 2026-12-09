@@ -13,12 +13,9 @@ import re
 from datetime import datetime, timedelta
 
 CLOCK_FORMAT = "%H:%M %d-%m-%Y"
-KEY_FORMAT = "%Y-%m-%d %H:%M"  # stored in the DB: string order == time order
+KEY_FORMAT = "%Y-%m-%d %H:%M"
 _BARE_TIME_FORMAT = "%H:%M"
 
-# Clock times as people and small models write them. 24-hour is the house
-# style; a 12-hour time is accepted only when it says which half of the day
-# it means (6pm, 6 in the evening, half past six tonight).
 _HOUR_WORDS = {
     "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
     "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12,
@@ -27,9 +24,6 @@ _HOUR = r"(?:\d{1,2}|" + "|".join(_HOUR_WORDS) + r")"
 DAY_PART_PATTERN = _DAY_PART = r"(?:in\s+the\s+(?:morning|afternoon|evening)|at\s+night|tonight)"
 _AM_PM = r"(?:[ap]\.?\s?m\b\.?)"
 
-# One clock time inside a sentence: every form normalise_clock_time accepts
-# except the bare-digit ones ("1800", "18 00"), which also read as years and
-# room numbers — timegrammar allows "18 00" only right after "at".
 CLOCK_TIME_PATTERN = (
     r"(?:noon|midday|midnight"
     rf"|(?:(?:half|quarter)\s+(?:past|to)\s+{_HOUR}"
@@ -39,17 +33,16 @@ CLOCK_TIME_PATTERN = (
     rf"|{_HOUR})(?:\s+{_DAY_PART})?)"
 )
 
-_DIGITS_RE = re.compile(r"(\d{1,2})[:.\s](\d{2})(?:\s*h)?", re.ASCII)  # 18:00, 18.00, 18 00, 18:00h
-_FOUR_DIGITS_RE = re.compile(r"(\d{2})(\d{2})(?:\s*h)?", re.ASCII)  # 1800
-_AM_PM_RE = re.compile(r"(\d{1,2})(?:[:.](\d{2}))?\s*([ap])m", re.ASCII)  # 6pm, 6:30 pm
-_OCLOCK_RE = re.compile(rf"({_HOUR})\s*o'?clock", re.ASCII)  # 6 o'clock, six oclock
+_DIGITS_RE = re.compile(r"(\d{1,2})[:.\s](\d{2})(?:\s*h)?", re.ASCII)
+_FOUR_DIGITS_RE = re.compile(r"(\d{2})(\d{2})(?:\s*h)?", re.ASCII)
+_AM_PM_RE = re.compile(r"(\d{1,2})(?:[:.](\d{2}))?\s*([ap])m", re.ASCII)
+_OCLOCK_RE = re.compile(rf"({_HOUR})\s*o'?clock", re.ASCII)
 _PAST_TO_RE = re.compile(rf"(half|quarter)\s+(past|to)\s+({_HOUR})", re.ASCII)
-_BARE_HOUR_RE = re.compile(_HOUR, re.ASCII)  # only with a day part: "6 in the evening"
+_BARE_HOUR_RE = re.compile(_HOUR, re.ASCII)
 _DAY_PART_RE = re.compile(rf"^(.*?)\s+({_DAY_PART})$", re.ASCII)
 _AM_PM_DOTS_RE = re.compile(r"\b([ap])\.?\s?m\b\.?", re.ASCII)
 _DATE_SUFFIX_RE = re.compile(r"^(.*?)\s+(\d{2}-\d{2}-\d{4})$", re.ASCII)
 
-# Far enough for any reminder; stops a huge in_minutes overflowing datetime.
 MAX_IN_MINUTES = 366 * 24 * 60
 
 
@@ -135,7 +128,7 @@ def resolve_fire_at(now: datetime, at: str | None, in_minutes: int | None) -> da
 def _hour_value(word: str) -> int:
     if word in _HOUR_WORDS:
         return _HOUR_WORDS[word]
-    return int(word)  # _HOUR only matches ASCII digits otherwise
+    return int(word)
 
 
 def _hh_mm(hour: int, minute: int) -> str | None:
@@ -161,7 +154,6 @@ def _with_day_part(hour: int, day_part: str) -> int | None:
         if hour == 12:
             return None
         return hour + 12
-    # at night: 11 at night is 23:00, 2 at night is 02:00
     if hour == 12:
         return 0
     if hour <= 4:
@@ -183,7 +175,7 @@ def _spoken_time(phrase: str) -> tuple[int, int, bool] | None:
         hour = _hour_value(match.group(3))
         if match.group(1) == "half":
             if match.group(2) == "to":
-                return None  # "half to" is not English clock speech
+                return None
             return hour, 30, False
         if match.group(2) == "past":
             return hour, 15, False
@@ -234,7 +226,6 @@ def normalise_clock_time(text: str | None) -> str | None:
 
     if day_part is not None:
         if is_24_hour and (hour > 12 or hour == 0):
-            # "18:00 in the evening" already says it; it must agree.
             twelve_hour = hour - 12
             if hour == 0:
                 twelve_hour = 12
@@ -245,7 +236,7 @@ def normalise_clock_time(text: str | None) -> str | None:
             if hour is None:
                 return None
     elif not is_24_hour and 1 <= hour <= 12:
-        return None  # morning or evening? the model must say
+        return None
     if minute < 0 or minute > 59:
         if hour > 23:
             return None

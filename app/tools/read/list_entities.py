@@ -7,9 +7,6 @@ from app.tools.helpers.lookups import device_name, entity_area_ids, resolve_area
 from app.tools.registry import register
 from app.tools.context import ws_ready
 
-# Constrained choices so a small model picks from a menu instead of inventing a
-# value. "" means "no filter". Uncommon values are intentionally omitted — extend
-# these lists if a real query needs one (a rejected value returns invalid_params).
 Domain = Literal[
     "", "light", "switch", "sensor", "binary_sensor", "climate", "cover", "fan",
     "lock", "media_player", "automation", "script", "scene", "person",
@@ -71,7 +68,6 @@ async def _entity_ids_for_device(ctx, query: str) -> tuple[set[str] | None, list
 
 
 async def handler(params: Params, ctx) -> ToolResult:
-    # device and area each narrow the entity set; if both are given, intersect.
     restrict: set[str] | None = None
     if params.device or params.area:
         if not ws_ready(ctx):

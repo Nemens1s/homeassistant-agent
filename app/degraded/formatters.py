@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-ALIAS_PREFIX = "AI Action:"  # house convention for ai_* script aliases
+ALIAS_PREFIX = "AI Action:"
 
 _ERROR_TEXT = {
     "ha_unreachable": "Couldn't reach Home Assistant.",
@@ -68,7 +68,6 @@ def format_error(envelope: dict) -> str:
 
 
 def format_trigger(envelope: dict, name: str, params: dict) -> str:
-    # Same wording as the fast path's templated confirmation.
     if envelope.get("status") != "ok":
         return format_error(envelope)
     if params:

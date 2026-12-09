@@ -10,7 +10,6 @@ from app.main import create_app
 
 
 def _settings():
-    # Nothing listens on these ports: lifespan must degrade, not crash.
     return Settings(
         _env_file=None,
         ha_base_url="http://127.0.0.1:59999",
@@ -79,8 +78,6 @@ def test_frontend_served_at_root():
 
 
 def test_hidden_command_chips_stay_hidden():
-    # `.command-chips { display: flex }` beats the UA `[hidden]` rule, so the
-    # chips need their own [hidden] rule or they are always visible.
     from pathlib import Path
 
     css = (Path(__file__).parent.parent / "frontend" / "style.css").read_text()
@@ -158,16 +155,10 @@ def test_chat_stream_emits_protocol_events():
     last = events[-1]
     assert last["type"] == "done"
     assert last["reply"] == "hello"
-    # Telemetry is disabled here (no-op tracer, trace_id == 0), so request_id
-    # is None — never the phantom all-zeros key that would collide in the label store.
     assert last["request_id"] is None
 
 
 def test_chat_stream_runs_agent_within_root_span(tmp_path, reset_otel_provider):
-    # The agent graph must run while the invoke_agent root span is CURRENT, so
-    # child spans (chat, execute_tool, fast_path.classify) parent onto it and
-    # share its trace_id — otherwise each orphan span becomes its own trace and
-    # the exporter writes phantom empty `requests` rows.
     from opentelemetry import trace as ot
     from langchain_core.messages import AIMessageChunk
 
@@ -180,8 +171,6 @@ def test_chat_stream_runs_agent_within_root_span(tmp_path, reset_otel_provider):
             yield AIMessageChunk(content="ok"), {}
 
     settings = _settings()
-    # A real telemetry DB path installs a real recording provider (non-zero
-    # trace ids), so we can compare the in-graph trace id to the request_id.
     settings.telemetry_db_path = str(tmp_path / "t.sqlite")
     app = create_app(settings)
     with TestClient(app) as client:
@@ -189,7 +178,6 @@ def test_chat_stream_runs_agent_within_root_span(tmp_path, reset_otel_provider):
         resp = client.post("/api/chat/stream", json={"message": "hi"})
     done = _parse_sse(resp.text)[-1]
     assert done["type"] == "done"
-    # Agent ran INSIDE the root span → same trace id as the emitted request_id.
     assert captured["trace_id"] == done["request_id"]
 
 
@@ -199,7 +187,7 @@ def test_chat_stream_recursion_limit_is_error_event():
     class Exploding:
         async def astream(self, payload, config=None, stream_mode=None):
             raise GraphRecursionError("limit")
-            yield  # pragma: no cover — makes this an async generator
+            yield  # pragma: no cover
 
     app = create_app(_settings())
     with TestClient(app) as client:
@@ -210,7 +198,6 @@ def test_chat_stream_recursion_limit_is_error_event():
 
 
 async def test_lifespan_teardown_survives_rest_close_failure():
-    # ws.stop must run even if rest.aclose raises
     from app import main as main_mod
 
     calls = []
@@ -226,23 +213,18 @@ async def test_lifespan_teardown_survives_rest_close_failure():
         async def stop(self):
             calls.append("ws")
 
-    # exercise the teardown helper directly
     with pytest.raises(RuntimeError):
         await main_mod._teardown(BadRest(), GoodWS())
     assert calls == ["rest", "ws"]
 
 
 def test_lifespan_builds_fast_path_when_fast_path_enabled(monkeypatch):
-    # Regression: build_fast_path_backend guards on registry.get("trigger_action"),
-    # so the tool registry must be loaded BEFORE it runs in the lifespan. If it isn't,
-    # the backend builds to None and FastPathMiddleware is silently never added.
     from app.tools import registry
 
     registry._reset_for_tests()
     captured = {}
 
     def fake_build_agent(settings, ctx, checkpointer=None, fast_path=None, telemetry=None, enabled=None, fast_path_health=None):
-        # Does NOT call registry.load_all(), so only the lifespan can load it.
         captured["fast_path"] = fast_path
         class A:
             async def ainvoke(self, *a, **k):
@@ -266,7 +248,7 @@ def test_websocket_client_kept_when_ha_is_down():
     app = create_app(_settings())
     with TestClient(app) as client:
         ws = client.app.state.ws
-        assert ws is not None  # reconnecting in the background, not dropped
+        assert ws is not None
         assert ws.connected is False
 
 
@@ -304,7 +286,6 @@ def test_lifespan_subscribes_the_event_listener():
     app = create_app(_settings())
     with TestClient(app) as client:
         ws = client.app.state.ws
-        # HA is down in tests: the subscription waits for the first connect.
         assert len(ws._subscriptions) == 1
         message = ws._subscriptions[0][0]
         assert message["trigger"]["entity_id"] == ["sensor.europe_tallinn"]
@@ -317,8 +298,8 @@ def test_create_app_makes_agent_info_logs_visible():
     for name in ("agent", "fast_path"):
         logger = logging.getLogger(name)
         assert logger.getEffectiveLevel() <= logging.INFO, name
-        assert logger.handlers, name  # uvicorn configures only its own loggers
-    create_app(_settings())  # idempotent: building twice adds no second handler
+        assert logger.handlers, name
+    create_app(_settings())
     assert len(logging.getLogger("agent").handlers) == 1
 
 
@@ -372,9 +353,7 @@ def test_unresolved_auto_provider_hot_swaps_agent_on_recovery(monkeypatch):
         assert state.settings.llm_provider == "llamacpp"
         assert state.agent is not old_agent
         assert reresolve_calls == [1]
-        # The probe now targets the resolved provider, not the unresolved set.
         assert state.llm_health._probe is not old_probe
-        # A later outage + recovery does not re-resolve again.
         swapped_agent = state.agent
         state.llm_health.mark_down("refused")
         client.portal.call(state.llm_health.mark_up)
@@ -413,7 +392,6 @@ async def test_glossary_refresh_task_swaps_the_glossary(monkeypatch):
         if len(calls) >= 3:
             break
     task.cancel()
-    # First read failed (HA down) and kept nothing; later reads swapped in.
     assert len(calls) >= 3
     assert adapter.glossary is built[2]
 

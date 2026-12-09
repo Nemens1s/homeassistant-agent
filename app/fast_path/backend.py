@@ -12,7 +12,7 @@ from app.needle.menu import Menu
 
 @dataclass(frozen=True)
 class Decision:
-    entity_id: str | None   # constrained to the current menu, or None
+    entity_id: str | None
     confidence: float
     arguments: dict = field(default_factory=dict)
 

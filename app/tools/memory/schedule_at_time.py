@@ -49,16 +49,11 @@ class Params(BaseModel):
     @field_validator("at")
     @classmethod
     def _normalise_at(cls, value: str | None) -> str | None:
-        # Small models write 6pm / 18.00 / 18:00h; accept them instead of
-        # bouncing an invalid_params back for another full model call.
-        # resolve_fire_at normalises too; this keeps the stored args clean.
         return normalise_at(value)
 
 
 async def handler(params: Params, ctx) -> ToolResult:
     if ctx.settings.max_tier < 2:
-        # A scheduled task fires into a run that needs trigger_action /
-        # notify_user (ACTION tier); below tier 2 it would silently do nothing.
         return ToolResult.error(
             "feature_disabled",
             "Scheduling needs actions enabled (max_tier 2); a task would fire with nothing able to act.",
@@ -123,7 +118,7 @@ register(
             "action from list_actions. Exactly one of at / in_minutes. Do not act now."
         ),
         params_model=Params,
-        tier=Tier.READ,  # agent-local state only; never writes to HA
+        tier=Tier.READ,
         handler=handler,
     )
 )

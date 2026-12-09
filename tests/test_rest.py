@@ -146,7 +146,7 @@ async def test_get_script_config_path():
 async def test_call_service_with_data_and_no_entity_id():
     def handler(request):
         assert request.url.path == "/api/services/script/ai_action_lights_on"
-        assert json.loads(request.content) == {"room": "living_room"}  # no entity_id
+        assert json.loads(request.content) == {"room": "living_room"}
         return httpx.Response(200, json=[])
 
     client = RestClient(
@@ -185,7 +185,6 @@ async def test_get_script_config_is_cached_within_ttl():
     await client.get_script_config("ai_action_other")
     assert len(calls) == 2
 
-    # Past the TTL the config is fetched again.
     stamp, config = client._script_configs["ai_action_lights_on"]
     client._script_configs["ai_action_lights_on"] = (stamp - SCRIPT_CONFIG_TTL_S - 1, config)
     await client.get_script_config("ai_action_lights_on")

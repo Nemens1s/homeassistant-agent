@@ -14,11 +14,6 @@ router = APIRouter()
 
 @router.get("/api/health")
 async def health(request: Request) -> dict:
-    # Always HTTP 200, even when everything is down. The Supervisor watchdog
-    # polls this endpoint and restarts the add-on on any other status, so a
-    # 503 during an LLM outage would restart-loop the add-on while the
-    # degraded mode is the thing that should be answering. The body carries
-    # the real state; the trackers are read here, never probed.
     state = request.app.state
     ha_ok = False
     try:

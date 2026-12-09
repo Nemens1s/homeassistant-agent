@@ -13,7 +13,7 @@ NOW = datetime.fromisoformat("2026-08-03T14:30:00+02:00")
 def test_last_hour_ends_at_now():
     start, end = resolve_range("last_hour", now=NOW)
     assert start == "2026-08-03T13:30:00+02:00"
-    assert end is None  # None means "up to now"
+    assert end is None
 
 
 def test_last_24h():
@@ -54,14 +54,10 @@ def test_unknown_range_raises():
 
 
 def test_range_values_matches_resolver():
-    # Every advertised value must resolve without error.
     for value in RANGE_VALUES:
         resolve_range(value, now=NOW)
 
 
-# HA returns logbook/history timestamps in UTC, but the agent's injected current
-# time is local — to_local_iso converts rows so the small model never has to do
-# timezone arithmetic to compare them.
 def test_to_local_iso_converts_utc_to_local_zone():
     tz = timezone(timedelta(hours=3))
     assert to_local_iso("2026-09-21T17:27:00+00:00", tz=tz) == "2026-09-21T20:27:00+03:00"

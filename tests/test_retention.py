@@ -88,10 +88,9 @@ async def test_prune_threads_deletes_only_threads_idle_past_the_cutoff(tmp_path)
         overlay.record("idle", "fr", "bonjour", "hello", "hi", "bonjour")
         activity = ThreadActivity(path)
 
-        # First sighting: both threads count as active from NOW.
         assert await prune_threads(saver, activity, overlay, days=30, now=NOW) == 0
 
-        await _turn(graph, "busy")  # new checkpoint on one thread only
+        await _turn(graph, "busy")
         later = NOW + timedelta(days=31)
         assert await prune_threads(saver, activity, overlay, days=30, now=later) == 1
 
@@ -113,9 +112,9 @@ async def test_prune_threads_zero_days_is_a_no_op(tmp_path):
 
 
 async def test_retention_job_survives_a_broken_telemetry_conn(tmp_path):
-    conn = sqlite3.connect(str(tmp_path / "empty.sqlite"))  # no telemetry schema
+    conn = sqlite3.connect(str(tmp_path / "empty.sqlite"))
     job = RetentionJob(Settings(_env_file=None, telemetry_retention_days=30), telemetry_conn=conn)
-    await job.run_once(NOW)  # logs a warning, never raises
+    await job.run_once(NOW)
     conn.close()
 
 

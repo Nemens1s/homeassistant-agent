@@ -45,7 +45,6 @@ def test_dynamic_params_enum_reflects_skill_files(tmp_path):
 def test_no_skills_falls_back_to_free_string(tmp_path):
     defn = registry.get("load_skill")
     model = defn.dynamic_params(ToolContext(settings=Settings(_env_file=None), rest=None, skills_dir=tmp_path))
-    # empty dir → plain string field, no enum (never a broken empty Literal)
     assert "enum" not in model.model_json_schema()["properties"]["name"]
 
 
@@ -61,7 +60,7 @@ async def test_invalid_skill_name_is_rejected_by_schema(tmp_path):
     _skills_dir(tmp_path, ["only_skill"])
     defn = registry.get("load_skill")
     model = defn.dynamic_params(ToolContext(settings=Settings(_env_file=None), rest=None, skills_dir=tmp_path))
-    with pytest.raises(Exception):  # ValidationError — not a real skill name
+    with pytest.raises(Exception):
         model(name="made_up")
 
 

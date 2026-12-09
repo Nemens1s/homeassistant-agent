@@ -35,11 +35,8 @@ from app.telemetry import conventions
 log = logging.getLogger("action_match")
 
 ACTION_MATCH_PREFIX = conventions.ACTION_MATCH_PREFIX
-# The "model" of the synthetic response; telemetry counts the path by it.
 ACTION_MATCH_MODEL = conventions.ACTION_MATCH_MODEL
 
-# After a failed listing, skip the tier this long instead of retrying HA on
-# every turn.
 _FAILURE_BACKOFF_S = 15
 
 
@@ -50,7 +47,6 @@ class ActionRowsProvider:
 
     def __init__(self, menu_provider, backoff_s: float = _FAILURE_BACKOFF_S, prefixes=None):
         self._menu_provider = menu_provider
-        # A shared menu covers every ai_* action; the matcher keeps these.
         self._prefixes = tuple(prefixes) if prefixes else None
         self._backoff_s = backoff_s
         self._failed_at: float | None = None
@@ -65,8 +61,6 @@ class ActionRowsProvider:
         if self._backing_off():
             return []
         async with self._lock:
-            # Checked again: a request queued behind a failed fetch must not
-            # retry HA itself.
             if self._backing_off():
                 return []
             try:
@@ -106,13 +100,11 @@ class ActionMatchMiddleware(AgentMiddleware):
         messages = request.messages
         last = messages[-1] if messages else None
 
-        # Step after an action-match tool call → templated reply.
         if is_synthetic_result(last, ACTION_MATCH_PREFIX):
             return templated_reply(messages)
 
         if not isinstance(last, HumanMessage) or opted_out(request):
             return await handler(request)
-        # Cheap checks first: neither of these can fire, so skip the listing.
         text = latest_human_text(messages)
         if has_deferral_cue(text) or is_question(text):
             return await handler(request)

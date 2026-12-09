@@ -16,7 +16,7 @@ def latest_human_text(messages: list) -> str:
             content = m.content
             if isinstance(content, str):
                 return content
-            if isinstance(content, list):  # multimodal: concatenate text parts
+            if isinstance(content, list):
                 parts = []
                 for p in content:
                     if isinstance(p, dict):
@@ -37,10 +37,10 @@ class ToolSubsetMiddleware(AgentMiddleware):
             return request
         tools = select_tools(list(request.tools), text)
         if not tools or len(tools) == len(request.tools):
-            return request  # nothing to trim
+            return request
         try:
             return replace(request, tools=tools)
-        except TypeError:  # pragma: no cover — future langchain may drop dataclass
+        except TypeError:  # pragma: no cover
             return request.override(tools=tools)
 
     def wrap_model_call(self, request, handler):

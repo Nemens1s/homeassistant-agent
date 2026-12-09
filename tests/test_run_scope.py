@@ -60,7 +60,7 @@ async def test_adapter_exposes_scope_to_handler():
     out = json.loads(await tool.ainvoke({}, config=config))
     assert out["status"] == "ok"
     assert seen == [RunScope(language="de", suppress_notify=True, thread_id="t5")]
-    assert current_scope() == RunScope()  # reset after the call
+    assert current_scope() == RunScope()
 
 
 class _ScriptedModel(FakeMessagesListChatModel):
@@ -90,7 +90,6 @@ async def test_scope_reaches_handlers_inside_the_graph(monkeypatch):
     assert seen == [RunScope(language="de", suppress_notify=True, thread_id="events")]
 
 
-# --- request facts (area / speaker) ---
 
 from app.agent.run_scope import (  # noqa: E402
     AREA_ID_KEY,

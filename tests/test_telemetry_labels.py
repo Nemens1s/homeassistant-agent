@@ -5,9 +5,6 @@ import pytest
 from app.telemetry.store import open_store, insert_label
 
 
-# ---------------------------------------------------------------------------
-# Unit test: store.insert_label
-# ---------------------------------------------------------------------------
 
 
 def test_insert_label(tmp_path):
@@ -59,13 +56,9 @@ def test_insert_label_ts_is_set(tmp_path):
     row = conn.execute("SELECT ts FROM labels WHERE id=?", (lid,)).fetchone()
     assert row is not None
     ts = row[0]
-    # Must be a non-empty ISO-8601 string ending in Z
     assert isinstance(ts, str) and ts.endswith("Z") and len(ts) > 10
 
 
-# ---------------------------------------------------------------------------
-# Endpoint tests: POST /api/labels
-# ---------------------------------------------------------------------------
 
 
 def _telemetry_settings(tmp_path):
@@ -92,7 +85,6 @@ def test_post_labels_inserts_row(tmp_path, reset_otel_provider):
     app = create_app(settings)
 
     with TestClient(app) as client:
-        # Insert a parent request row so the FK is satisfied.
         conn = app.state.telemetry_store
         assert conn is not None
         conn.execute(
@@ -111,8 +103,6 @@ def test_post_labels_inserts_row(tmp_path, reset_otel_provider):
         assert "id" in body
         assert isinstance(body["id"], int)
 
-        # Verify the row landed in the DB — must be inside `with` block because
-        # the lifespan closes the connection on exit.
         row = conn.execute(
             "SELECT request_id, source, rating, note FROM labels WHERE id=?",
             (body["id"],),

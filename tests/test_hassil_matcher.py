@@ -25,7 +25,6 @@ STATES = [
 ]
 ALIASES = {"vacuum.robot_vacuum": ["Roborock"]}
 
-# The ai_* descriptions, as HA returns them (a folded `>-` block is one line).
 DESCRIPTIONS = {
     "script.ai_action_lights_on": "Turns on a room's lights. "
                                   "INTENT: HassTurnOn domain=light room={area} NEEDLE: lights on",
@@ -77,12 +76,9 @@ def test_a_template_sentence_resolves_to_its_action(matcher, text, language, ent
 
 
 @pytest.mark.parametrize("text", [
-    # An entity with no rule naming it is not on the name list.
     "turn on the dishwasher power",
-    # Deferral: no template has a "when …" clause.
     "turn on the lights in the bedroom when I get home",
     "turn on the bedroom lights in ten minutes",
-    # Not a command at all.
     "what's the weather like",
     "",
 ])
@@ -169,7 +165,6 @@ def test_a_one_word_name_the_glossary_skips_still_matches():
     states = [{"entity_id": "vacuum.robot_vacuum", "attributes": {"friendly_name": "Roborock"}}]
     matcher = HassilMatcher(["en"])
     matcher.set_menu(RULES, MENU)
-    # No alias: the glossary leaves a one-word name out.
     glossary = build_glossary(AREAS, ENTITIES, states, ["en"])
     matcher.set_glossary(glossary, {"vacuum.robot_vacuum": "Roborock"})
     hit = matcher.match("start roborock")
@@ -185,7 +180,6 @@ def test_a_named_entity_with_no_name_is_reported(caplog):
     assert "no name in HA for vacuum.robot_vacuum" in caplog.text
 
 
-# ---------- mapping ----------
 
 def test_intent_clauses_are_read_from_a_folded_description():
     rules = parse_intent_clauses(
@@ -200,9 +194,7 @@ def test_intent_clauses_are_read_from_a_folded_description():
 def test_a_clause_without_an_intent_name_becomes_a_reported_problem(caplog):
     with caplog.at_level("WARNING", logger="agent.intents"):
         rules = parse_intent_clauses("INTENT: turn on lights", "script.ai_action_x")
-    # Parsing never logs (the menu is re-read every minute)...
     assert caplog.text == ""
-    # ...the refresh reports the problem rule, which matches nothing.
     assert len(rules) == 1
     assert rules[0].intent == ""
     assert "without a Hass" in rules[0].problem
@@ -231,24 +223,20 @@ def test_resolve_refuses_two_applicable_rules():
     assert resolve(rules, "HassTurnOn", {}) is None
 
 
-# ---------- second review round ----------
 
 def test_names_are_literal_text_not_templates():
     areas = AREAS + [{"area_id": "office", "name": "Office (desk", "aliases": []},
                      {"area_id": "den", "name": "Den [x]", "aliases": []}]
     matcher = HassilMatcher(["en"])
     matcher.set_menu(RULES, MENU)
-    # An unbalanced bracket must not break the refresh.
     matcher.set_glossary(build_glossary(areas, ENTITIES, STATES, ["en"]))
     assert matcher.match("turn on the bedroom lights") is not None
-    # "[x]" is not an optional word.
     assert matcher.match("turn on the den lights") is None
 
 
 def test_two_applicable_rules_fall_through_even_if_one_is_turned_off():
     rules = RULES + parse_intent_clauses("INTENT: HassTurnOn room={area}", "automation.ai_all_on")
     matcher = HassilMatcher(["en"])
-    # automation.ai_all_on is turned off, so it may not fire.
     matcher.set_menu(rules, MENU)
     matcher.set_glossary(build_glossary(AREAS, ENTITIES, STATES, ["en"]))
     assert matcher.match("turn on the bedroom lights") is None
@@ -278,7 +266,6 @@ def test_only_english_is_matched_when_the_language_layer_is_off():
     assert on.languages == ["en", "ru"]
 
 
-# ---------- reading the rules from HA ----------
 
 class FakeMenuProvider:
     def __init__(self, items):
@@ -304,7 +291,6 @@ async def test_refresh_reads_rules_from_the_ai_descriptions():
         items.append(MenuItem(entity_id=action, name="AI Action: " + MENU[action],
                               parameters={"type": "object", "properties": fields},
                               intents=tuple(rules)))
-    # Turned off in HA: on the shared menu, marked disabled.
     items.append(MenuItem(entity_id="automation.ai_all_off", name="All Off", enabled=False,
                           intents=tuple(parse_intent_clauses(
                               "INTENT: HassTurnOff room={area}", "automation.ai_all_off"))))
@@ -315,11 +301,9 @@ async def test_refresh_reads_rules_from_the_ai_descriptions():
 
     hit = matcher.match("turn on the bedroom lights")
     assert (hit.entity_id, hit.name) == ("script.ai_action_lights_on", "Lights On")
-    # The turned-off automation's rule still counts: "turn off" is ambiguous.
     assert matcher.match("turn off the bedroom lights") is None
 
 
-# ---------- third review round ----------
 
 def _home(areas=AREAS, aliases=ALIASES, entities=ENTITIES, states=STATES, rules=RULES):
     matcher = HassilMatcher(["en"])
@@ -330,7 +314,6 @@ def _home(areas=AREAS, aliases=ALIASES, entities=ENTITIES, states=STATES, rules=
 
 def test_an_ordinary_word_is_never_corrected_into_a_room():
     matcher = _home(areas=AREAS + [{"area_id": "hall", "name": "Hall", "aliases": []}])
-    # "all" is close to "Hall", but it is a word of the sentence, not a name.
     assert matcher.match("turn off all lights") is None
 
 
@@ -373,13 +356,11 @@ async def test_a_rule_with_fields_the_action_does_not_take_never_fires(caplog):
     from app.needle.menu import MenuItem
 
     items = [
-        # A script field that does not exist ("rooom").
         MenuItem(entity_id="script.ai_action_lights_on", name="Lights On",
                  parameters={"type": "object", "properties": {"room": {}}, "required": ["room"]},
                  intents=tuple(parse_intent_clauses(
                      "INTENT: HassTurnOn domain=light rooom={area}",
                      "script.ai_action_lights_on"))),
-        # Automations take no fields at all.
         MenuItem(entity_id="automation.ai_lights_off", name="Lights Off",
                  intents=tuple(parse_intent_clauses(
                      "INTENT: HassTurnOff domain=light room={area}",
@@ -397,7 +378,6 @@ async def test_a_rule_with_fields_the_action_does_not_take_never_fires(caplog):
     assert "automation.ai_lights_off HassTurnOff: unknown field(s) room" in caplog.text
 
 
-# ---------- fourth review round ----------
 
 FAN_RULES = parse_intent_clauses("INTENT: HassTurnOn name=fan.bedroom_fan", "automation.ai_fan")
 FAN_MENU = {"automation.ai_fan": "Fan"}
@@ -430,7 +410,6 @@ def test_a_rule_without_area_does_not_swallow_a_room():
     matcher = HassilMatcher(["en"])
     matcher.set_menu(rules, {"script.ai_action_all_lights": "All Lights"})
     matcher.set_glossary(build_glossary(AREAS, ENTITIES, STATES, ["en"]))
-    # "the kitchen lights" is not every light in the home.
     assert matcher.match("turn on the bedroom lights") is None
 
 
@@ -446,5 +425,4 @@ def test_a_refresh_replaces_the_whole_state_at_once():
     matcher.set_glossary(build_glossary(AREAS, ENTITIES, STATES, ["en"]))
     after = matcher._snapshot
     assert after is not before
-    # The old snapshot a match in flight holds is untouched.
     assert before.languages["en"].slot_lists is not after.languages["en"].slot_lists

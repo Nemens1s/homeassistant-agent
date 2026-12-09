@@ -46,8 +46,8 @@ def test_parses_time_phrase(text, at, in_minutes, remainder):
         "remind me to call mum tonight",
         "wait a minute",
         "set 6 lights",
-        "remind me at half past six to call mum",  # morning or evening?
-        "remind me at 6pm",  # nothing to remind about
+        "remind me at half past six to call mum",
+        "remind me at 6pm",
         "remind me to renew the passport in 2027",
         "remind me to pay rent on 06-10-2026",
         "set the thermostat to 21.50",
@@ -56,7 +56,6 @@ def test_parses_time_phrase(text, at, in_minutes, remainder):
         "remind me in 2 days at 6pm to pay",
         "in 99999999 hours do x",
         "remind me at 18:00 to call mum at 19:00",
-        # review findings on PR #50
         "remind me tomorrow at 6pm or 7pm to pay",
         "remind me tomorrow at 7:30 and at 8:00 to call mum",
         "remind me at 6:30 to cook dinner this evening",
@@ -67,7 +66,7 @@ def test_parses_time_phrase(text, at, in_minutes, remainder):
         "remind me daily at 7am to take pills",
         "remind me to set the oven timer to 18:00",
         "remind me at 2026 new year party to buy champagne",
-        "remind me tomorrow at 18:00 to call mum",  # no clock (now=None below)
+        "remind me tomorrow at 18:00 to call mum",
     ],
 )
 def test_no_time_is_none(text):

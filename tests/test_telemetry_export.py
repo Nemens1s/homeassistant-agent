@@ -44,14 +44,12 @@ def test_export_fast_path_labelled_only_filters(tmp_path):
     conn.close()
     out = tmp_path / "fp.jsonl"
     export_fast_path(db, str(out), labelled_only=True)
-    # r1 has no label → nothing exported.
     assert out.read_text().strip() == ""
 
 
 def test_export_evals_yaml_loads_and_uses_correction(tmp_path):
     db = str(tmp_path / "t.sqlite")
     conn = open_store(db)
-    # A labelled request corrected to a different tool.
     conn.execute(
         "INSERT INTO requests (request_id, ts_start, channel, input_text, path, outcome) "
         "VALUES ('r1','2026-09-17T00:00:00Z','ui','what lights do I have','agent','ok')"
@@ -70,10 +68,9 @@ def test_export_evals_yaml_loads_and_uses_correction(tmp_path):
     out = tmp_path / "cases.yaml"
     export_evals(db, str(out), labelled_only=True)
 
-    # Must parse with the same loader tests/evals/run.py uses.
     cases = yaml.safe_load(out.read_text())
     assert isinstance(cases, list) and len(cases) == 1
     case = cases[0]
     assert case["prompt"] == "what lights do I have"
-    assert case["expect_tool"] == "list_entities"  # correction wins over actual call
+    assert case["expect_tool"] == "list_entities"
     assert "id" in case

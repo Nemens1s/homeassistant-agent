@@ -19,11 +19,8 @@ Probe = Callable[[], Awaitable[bool]]
 
 
 def _is_outage(exc: BaseException) -> bool:
-    # httpx.TransportError covers connect/read timeouts, refused connections
-    # and dropped streams.
     if isinstance(exc, (httpx.TransportError, ConnectionError)):
         return True
-    # APITimeoutError is a subclass of APIConnectionError.
     if isinstance(exc, (openai.APIConnectionError, openai.InternalServerError)):
         return True
     return False
@@ -58,10 +55,9 @@ def _probe_urls(settings: Settings, unresolved: bool) -> list[str]:
     base = settings.llm_url.rstrip("/")
     root = _strip_v1(base)
     if unresolved:
-        # Same endpoints the boot-time probe tried, plus the generic one.
         return [root + "/props", base + "/models"]
     if settings.llm_provider == "llamacpp":
-        return [root + "/health"]  # 503 while the model is loading
+        return [root + "/health"]
     return [base + "/models"]
 
 
@@ -93,9 +89,6 @@ def build_llm_probe(settings: Settings, client: httpx.AsyncClient, unresolved: b
         headers = {"Authorization": f"Bearer {settings.api_key}"}
 
     async def probe() -> bool:
-        # Key-protected servers answer 401 without (or with a wrong) key;
-        # that is a live server, not an outage. llama.cpp's 503 "Loading
-        # model" stays down.
         return await _any_ok(client, urls, headers=headers, any_answer=True)
 
     return probe

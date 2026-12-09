@@ -23,7 +23,7 @@ def test_over_cap_evicts_lru_thread():
     saver = BoundedMemorySaver(max_threads=2)
     _put(saver, "a")
     _put(saver, "b")
-    _put(saver, "c")  # "a" should be evicted (least recently used)
+    _put(saver, "c")
     assert "a" not in saver.storage
     assert "b" in saver.storage
     assert "c" in saver.storage
@@ -33,8 +33,8 @@ def test_reuse_refreshes_lru_order():
     saver = BoundedMemorySaver(max_threads=2)
     _put(saver, "a")
     _put(saver, "b")
-    _put(saver, "a")  # refresh "a" — now "b" is the LRU
-    _put(saver, "c")  # "b" should be evicted, not "a"
+    _put(saver, "a")
+    _put(saver, "c")
     assert "b" not in saver.storage
     assert "a" in saver.storage
     assert "c" in saver.storage
@@ -43,11 +43,10 @@ def test_reuse_refreshes_lru_order():
 def test_eviction_clears_blobs_and_writes():
     saver = BoundedMemorySaver(max_threads=1)
     _put(saver, "a")
-    # Manually plant a blob and write entry for "a"
     saver.blobs[("a", "", "messages", 1)] = ("json", b"[]")
     saver.writes[("a", "", "c1")] = {(0, 0): ("t1", "w", ("json", b""), "")}
 
-    _put(saver, "b")  # triggers eviction of "a"
+    _put(saver, "b")
 
     assert "a" not in saver.storage
     assert not any(k[0] == "a" for k in saver.blobs)

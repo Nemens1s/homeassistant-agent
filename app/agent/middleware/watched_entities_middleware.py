@@ -73,5 +73,4 @@ class WatchedEntitiesMiddleware(AgentMiddleware):
         return await handler(prepared)
 
     def wrap_model_call(self, request, handler):
-        # Deliberate pass-through; see the class docstring.
         return handler(request)

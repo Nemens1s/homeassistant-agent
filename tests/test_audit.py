@@ -9,7 +9,7 @@ async def test_disabled_sink_is_noop(tmp_path):
     await sink.record(thread_id="t", tool="control_entity", entity_id="light.k",
                       domain="light", service="turn_off", params_json="{}",
                       status="ok", error_code=None, duration_ms=5)
-    sink.close()  # nothing raised, nothing created
+    sink.close()
 
 
 async def test_record_writes_row(tmp_path):
@@ -54,7 +54,7 @@ async def test_concurrent_writes_both_land(tmp_path):
 
 async def test_record_never_raises(tmp_path, caplog):
     sink = AuditSink(str(tmp_path / "audit.db"))
-    sink._conn.close()  # sabotage the connection
+    sink._conn.close()
     with caplog.at_level("ERROR", logger="agent.audit"):
         await sink.record(thread_id="t", tool="x", entity_id="", domain="", service="",
                           params_json="{}", status="ok", error_code=None, duration_ms=0)

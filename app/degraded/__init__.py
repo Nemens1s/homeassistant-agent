@@ -14,6 +14,5 @@ from dataclasses import dataclass, field
 @dataclass
 class Reply:
     text: str
-    kind: str = "command"  # "command" (slash command) | "degraded" (LLM down)
-    # [{"name": tool_name, "status": "ok" | "error"}] — for the UI's activity lines.
+    kind: str = "command"
     tool_calls: list[dict] = field(default_factory=list)

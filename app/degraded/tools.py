@@ -13,7 +13,7 @@ from app.tools.adapter import LoopGuard, to_structured_tool
 class ToolRunner:
     def __init__(self, ctx, enabled: set[str] | None, thread_id: str) -> None:
         self._ctx = ctx
-        self._enabled = enabled  # app.state.enabled_tools; None = tier check only
+        self._enabled = enabled
         self._thread_id = thread_id
         self.calls: list[dict] = []
 
@@ -26,8 +26,6 @@ class ToolRunner:
         return definition.tier <= self._ctx.settings.max_tier
 
     async def run(self, name: str, args: dict) -> dict:
-        # A fresh guard per call: the router never loops, and two identical
-        # commands in a row must both run.
         tool = to_structured_tool(registry.get(name), self._ctx, LoopGuard())
         config = {"configurable": {"thread_id": self._thread_id}}
         raw = await tool.ainvoke(args, config=config)

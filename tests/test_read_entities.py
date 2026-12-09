@@ -22,7 +22,6 @@ STATES = [
     {"entity_id": "sensor.temp", "state": "21.5",
      "attributes": {"friendly_name": "Temperature"},
      "last_changed": "2026-07-13T10:30:00+00:00"},
-    # diagnostic entity — should be excluded by device filter
     {"entity_id": "sensor.kitchen_power", "state": "150",
      "attributes": {"friendly_name": "Kitchen Power"},
      "last_changed": "2026-07-13T10:00:00+00:00"},
@@ -146,7 +145,6 @@ async def test_list_entities_device_filter():
     assert result.status == "ok"
     ids = [r["entity_id"] for r in result.data["rows"]]
     assert "light.kitchen" in ids
-    # diagnostic entity excluded
     assert "sensor.kitchen_power" not in ids
 
 
@@ -178,7 +176,6 @@ async def test_list_entities_device_and_domain_combined():
     defn = registry.get("list_entities")
     result = await defn.handler(defn.params_model(device="Hue Bulb", domain="sensor"), _ctx(ws=FakeWS()))
     assert result.status == "ok"
-    # light.kitchen is filtered out by domain=sensor; diagnostic sensor also excluded
     assert result.data["rows"] == []
 
 
@@ -190,9 +187,7 @@ async def test_list_entities_area_filter():
     assert result.status == "ok"
     ids = [r["entity_id"] for r in result.data["rows"]]
     assert ids == ["light.kitchen"]
-    # diagnostic entity in the same room is excluded
     assert "sensor.kitchen_power" not in ids
-    # entity with no device/area is not in the room
     assert "light.bedroom" not in ids
 
 
@@ -208,7 +203,6 @@ async def test_list_entities_area_and_domain_combined():
     defn = registry.get("list_entities")
     result = await defn.handler(defn.params_model(area="Kitchen", domain="sensor"), _ctx(ws=FakeWS()))
     assert result.status == "ok"
-    # only light.kitchen is in the room; domain=sensor drops it
     assert result.data["rows"] == []
 
 
@@ -245,7 +239,7 @@ async def test_get_entity_state_propagates_http_error():
 async def test_list_entities_rejects_unknown_domain_enum():
     """domain is a constrained enum — an invented value fails validation."""
     defn = registry.get("list_entities")
-    with pytest.raises(Exception):  # pydantic ValidationError
+    with pytest.raises(Exception):
         defn.params_model(domain="not_a_real_domain")
 
 
@@ -254,7 +248,6 @@ async def test_list_entities_domain_enum_exposed_in_schema():
     defn = registry.get("list_entities")
     schema = defn.params_model.model_json_schema()
     domain_field = schema["properties"]["domain"]
-    # pydantic renders Literal as an enum (possibly via allOf/$ref); flatten to check.
     dumped = str(domain_field) + str(schema.get("$defs", ""))
     assert "light" in dumped and "climate" in dumped
 

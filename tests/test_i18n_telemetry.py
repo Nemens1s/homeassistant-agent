@@ -118,7 +118,6 @@ def test_root_span_carries_the_language_attributes(tmp_path, reset_otel_provider
     assert root.attributes[C.GOSLING_LANG_ORIGINAL_TEXT] == "schalte das Licht des Wohnzimmers aus"
     assert root.attributes[C.GOSLING_LANG_REPLY_NATIVE] == "Licht im Wohnzimmer ausgeschaltet"
     assert json.loads(root.attributes[C.GOSLING_LANG_GLOSSARY_HITS]) == ["living_room"]
-    # The English text the agent saw stays in the existing attributes.
     assert root.attributes[C.GOSLING_INPUT_TEXT] == "turn off the light in the living room"
     assert root.attributes[C.GOSLING_OUTPUT_TEXT] == "Turned off the light in the living room."
 

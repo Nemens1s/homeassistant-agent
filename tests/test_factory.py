@@ -41,7 +41,7 @@ def test_build_system_prompt_no_skills(tmp_path):
     s = Settings(_env_file=None)
     prompt = build_system_prompt(s, tmp_path)
     assert prompt.startswith("You are an assistant for this Home Assistant instance.")
-    assert "CHOOSING A TOOL" in prompt  # routing block always appended
+    assert "CHOOSING A TOOL" in prompt
     assert "SKILL PLAYBOOKS" not in prompt
 
 
@@ -65,7 +65,6 @@ def test_read_only_prompt_does_not_mention_triggering(tmp_path):
 
 
 def test_context_window_system_prompt_is_static():
-    # Byte-identical across calls, so llama.cpp can reuse the cached prefix.
     seen = []
 
     def handler(req):
@@ -85,13 +84,12 @@ def test_current_time_goes_on_latest_human_only():
     assert out[0].content == "earlier"
     assert out[2].content.startswith("what time is it?\n\nCurrent time: ")
     assert f"Current time: {datetime.now().year}-" in out[2].content
-    assert latest.content == "what time is it?"  # original untouched
+    assert latest.content == "what time is it?"
 
 
 def test_current_time_is_minute_precision():
     out = with_current_time([HumanMessage("hi")])
     stamp = out[0].content.split("Current time: ")[1].split(" ")[0]
-    # 2026-10-19T14:03+03:00 — no seconds, so calls within a run match.
     assert stamp.count(":") == 2
 
 
@@ -166,7 +164,7 @@ def test_system_prompt_mentions_control_only_at_tier2(tmp_path):
     s2 = Settings(_env_file=None, allow_actions=True)
     p1 = build_system_prompt(s1, tmp_path)
     p2 = build_system_prompt(s2, tmp_path)
-    assert "automation.ai_" not in p1  # no action guidance at tier 1
+    assert "automation.ai_" not in p1
     assert "automation.ai_" in p2
     assert "trigger" in p2.lower()
 
@@ -179,7 +177,7 @@ def test_build_agent_registers_prompt_and_toolset_snapshots(tmp_path):
     ctx = ToolContext(settings=settings, rest=None, ws=None)
     conn = open_store(str(tmp_path / "t.sqlite"))
     build_agent(settings, ctx, telemetry=(None, conn))
-    build_agent(settings, ctx, telemetry=(None, conn))  # rebuild: same hashes, no new rows
+    build_agent(settings, ctx, telemetry=(None, conn))
     assert conn.execute("SELECT COUNT(*) FROM prompt_snapshots").fetchone()[0] == 1
     assert conn.execute("SELECT COUNT(*) FROM toolset_snapshots").fetchone()[0] == 1
     conn.close()
@@ -193,7 +191,7 @@ def test_build_agent_compiles_with_read_tools():
     assert agent is not None
     tier1 = {t.name for t in registry.tools_for_tier(1)}
     tier2 = {t.name for t in registry.tools_for_tier(2)}
-    assert tier1  # registry loaded
+    assert tier1
     assert tier2 - tier1 == {"trigger_action", "notify_user"}
     assert {"get_entity_state", "list_entities", "load_skill"} <= tier1
     registry._reset_for_tests()
@@ -242,8 +240,8 @@ def test_tool_subset_middleware_trims_to_message():
     req = _model_request(tools, [HumanMessage("what's the weather?")])
     ToolSubsetMiddleware().wrap_model_call(req, handler)
     assert "get_weather" in captured["names"]
-    assert "get_vacuum_state" not in captured["names"]  # trimmed
-    assert "list_entities" in captured["names"]  # core survives
+    assert "get_vacuum_state" not in captured["names"]
+    assert "list_entities" in captured["names"]
 
 
 def test_tool_subsetting_flag_toggles_middleware():
@@ -301,7 +299,7 @@ def test_fast_path_menu_spans_automation_and_script_prefixes():
     from app.tools import registry
 
     registry._reset_for_tests()
-    registry.load_all(("app.tools.action.trigger_action",))  # required or factory returns None
+    registry.load_all(("app.tools.action.trigger_action",))
 
     class Cfg:
         fast_path_enabled = True
@@ -336,7 +334,6 @@ def test_actions_paragraph_defers_later_requests_to_notes(tmp_path):
     s = Settings(_env_file=None, allow_actions=True, watched_entities=["vacuum.x"])
     prompt = build_system_prompt(s, tmp_path)
     actions = prompt[prompt.index("ACTIONS (to do NOW):"):]
-    # "do it later" must not end in "go create an automation"
     assert "LATER" in actions
     assert "never tell the user to create an automation" in prompt.lower()
 

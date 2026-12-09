@@ -54,13 +54,10 @@ def _param_mismatch(case: dict, args: dict) -> str:
 
 def _call_mismatch(case: dict, call: dict) -> str:
     """Why this call isn't what the case expects, or "" when it is."""
-    # Accept expect_tool (str) or expect_any_tool (list) — both are valid.
     any_of = case.get("expect_any_tool")
     expected = any_of or [case.get("expect_tool")]
     if call["name"] not in expected:
         return f"called {call['name']} (args {call['args']})"
-    # Skip param check when the model called an alternate tool from
-    # expect_any_tool instead of the primary expect_tool.
     if any_of and call["name"] != case.get("expect_tool"):
         return ""
     return _param_mismatch(case, call["args"])
@@ -132,8 +129,6 @@ def check_reached(case: dict, trace: list[dict], watched=()) -> tuple[bool, str]
             if mismatch == "":
                 found = True
                 break
-            # Remember a wrong-params miss on the right tool: it explains more
-            # than "never called".
             if not first_mismatch and mismatch.startswith("param "):
                 first_mismatch = mismatch
         if not found:
@@ -244,7 +239,6 @@ async def _agent_trace(settings, ctx: ToolContext, enabled, prompt: str) -> list
       {"thinking": ..., "answer": "..."}  — final AI turn with text reply
       {"error": "..."}                    — agent raised an exception
     """
-    # A fresh agent per case so the loop guard starts clean.
     agent = build_agent(settings, ctx, enabled=enabled)
     config = {
         "configurable": {"thread_id": f"eval-{time.monotonic_ns()}"},
@@ -266,8 +260,6 @@ async def _agent_trace(settings, ctx: ToolContext, enabled, prompt: str) -> list
                     trace.append({k: v for k, v in current.items() if v})
                 current = {}
                 pending = {}
-                # A synthetic step (pre-fetch, fast path) arrives whole, not
-                # streamed; its call is the run's first tool call.
                 if isinstance(token, AIMessage) and token.tool_calls:
                     calls = []
                     for call in token.tool_calls:
@@ -289,9 +281,6 @@ async def _agent_trace(settings, ctx: ToolContext, enabled, prompt: str) -> list
                     pending[idx]["name"] += chunk["name"]
                 pending[idx]["args"] += chunk.get("args") or ""
             if pending:
-                # OpenAI-compatible providers (llama.cpp, etc.) stream args incrementally — the first
-                # delta is often a lone "{". json.loads on that partial raises; use
-                # LangChain's streaming-tolerant parser (same one it uses internally).
                 current["calls"] = [
                     {"name": v["name"], "args": parse_partial_json(v["args"]) if v["args"] else {}}
                     for v in pending.values() if v["name"]
@@ -330,9 +319,6 @@ async def main() -> int:
                         help="Show thinking and all tool calls per case; always saves results")
     parser.add_argument("--case-delay", type=float, default=3.0, metavar="SECONDS",
                         help="Seconds to sleep between cases (default: 3)")
-    # Sampling overrides — when given, they replace the configured values for this
-    # run and are recorded in the results file. min_p/top_k/repeat_penalty only
-    # reach the model on the llamacpp provider (see app/agent/llm.py).
     parser.add_argument("--temp", type=float, default=None)
     parser.add_argument("--top-p", type=float, default=None)
     parser.add_argument("--min-p", type=float, default=None)
@@ -343,7 +329,6 @@ async def main() -> int:
 
     settings = load_settings()
 
-    # Apply any sampling overrides from the CLI, and note them for the output file.
     sampling_overrides: dict = {}
     if args.temp is not None:
         sampling_overrides["temperature"] = args.temp
@@ -376,8 +361,6 @@ async def main() -> int:
 
 async def _run_cases(settings, ctx, max_tier, verbose, save_results,
                      case_delay, sampling_overrides) -> int:
-    # Same probes as production: tools with nothing in this home to act on
-    # are left off the menu.
     enabled = await registry.resolve_enabled(ctx)
     tools = build_tools(ctx, max_tier=max_tier, enabled=enabled)
     llm = build_llm(settings)
@@ -387,8 +370,6 @@ async def _run_cases(settings, ctx, max_tier, verbose, save_results,
         "provider": settings.llm_provider,
         "num_ctx": settings.num_ctx,
         "started_at": datetime.now().isoformat(timespec="seconds"),
-        # verbose runs grade the whole run (reached) and keep the first-call
-        # grade as `direct`; plain runs only see the first call.
         "grading": "reached" if verbose else "first_call",
         "prefetch": settings.prefetch_enabled,
         "cases": {},
@@ -397,13 +378,7 @@ async def _run_cases(settings, ctx, max_tier, verbose, save_results,
         output["sampling_overrides"] = sampling_overrides
 
     watched = settings.watched_entities
-    # Plain runs call the model directly, so add what production's middleware
-    # would: the watched-entities block, then the time (see app/agent/middleware).
-    # WatchedEntitiesMiddleware attaches its block on the async path only, so
-    # it is fetched here explicitly with context_block().
     home_context = WatchedEntitiesMiddleware(ctx.rest, watched)
-    # Plain runs mirror the pre-fetch too: when it fires, its call is the
-    # first tool call and the model is not asked.
     prefetch = PreFetchMiddleware(ctx.rest, ctx.ws) if settings.prefetch_enabled else None
 
     cases = yaml.safe_load(CASES_FILE.read_text())
@@ -425,7 +400,6 @@ async def _run_cases(settings, ctx, max_tier, verbose, save_results,
             print(f"  SKIP  {case['id']} (needs skills_enabled)")
             continue
         run += 1
-        # Mirror production: the agent only sees the per-query tool subset.
         case_tools = select_tools(tools, case["prompt"]) if subset else tools
         trace: list[dict] = []
         tool_errors: list[str] = []
@@ -441,8 +415,6 @@ async def _run_cases(settings, ctx, max_tier, verbose, save_results,
             tool_errors = _tool_errors(trace)
             passed += ok
             direct_passed += direct[0]
-            # A pass whose run hit tool errors on the way is flagged so it
-            # doesn't hide behind the score.
             if tool_errors and ok:
                 passed_with_errors += 1
             case_data = case_record(case, ok, reason, duration,

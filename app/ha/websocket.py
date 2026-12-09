@@ -19,28 +19,20 @@ import websockets
 
 log = logging.getLogger("agent.ws")
 
-# Message types this client may send. The WS API can mutate HA
-# (call_service etc.); restricting types makes the client's read-only
-# property structural, like the REST client's GET-only surface.
 READ_ONLY_COMMANDS: tuple[str, ...] = (
     "config/area_registry/list",
     "config/device_registry/list",
     "config/entity_registry/list",
-    # Read-only like list, but the only command that returns aliases.
     "config/entity_registry/get_entries",
     "config/label_registry/list",
     "ping",
 )
 
-# Commands allowed only for UI management (not agent tools).
 MANAGEMENT_COMMANDS: tuple[str, ...] = (
     "call_service",
     "config/entity_registry/update",
 )
 
-# Subscription commands. Only subscribe_trigger: HA evaluates the trigger
-# server-side, so the client receives exactly the state changes it asked for
-# instead of the whole event bus.
 SUBSCRIPTION_COMMANDS: tuple[str, ...] = ("subscribe_trigger",)
 
 EventCallback = Callable[[dict], Awaitable[None]]
@@ -68,8 +60,6 @@ class WebSocketClient:
         self._runner: asyncio.Task | None = None
         self._connected = asyncio.Event()
         self._closing = False
-        # What we want to be subscribed to survives reconnects; _active maps
-        # the current connection's message ids to callbacks.
         self._subscriptions: list[tuple[dict, EventCallback]] = []
         self._active: dict[int, EventCallback] = {}
         self._callback_tasks: set[asyncio.Task] = set()
@@ -108,7 +98,7 @@ class WebSocketClient:
         self._subscriptions.append((message, callback))
         conn = self._conn
         if conn is None or not self.connected:
-            return  # _run sends it after the next auth_ok
+            return
         try:
             await self._send_subscription(conn, message, callback)
         except Exception as exc:
@@ -121,8 +111,6 @@ class WebSocketClient:
         await conn.send(json.dumps({**message, "id": msg_id}))
 
     async def _resubscribe(self, conn: Any) -> None:
-        # Index loop over the live list, not a snapshot: a subscribe() that
-        # lands while we are sending is picked up here instead of being lost.
         index = 0
         while index < len(self._subscriptions):
             message, callback = self._subscriptions[index]
@@ -144,7 +132,7 @@ class WebSocketClient:
             try:
                 await runner
             except asyncio.CancelledError:
-                if not runner.cancelled():  # cancellation was ours, not the runner's
+                if not runner.cancelled():
                     raise
             except Exception:
                 pass
@@ -237,7 +225,7 @@ class WebSocketClient:
         self._connected.clear()
         self._conn = None
         self._cache.clear()
-        self._active.clear()  # subscription ids belong to one connection
+        self._active.clear()
         self._fail_pending(exc)
 
     async def _auth(self, conn: Any) -> None:
@@ -254,13 +242,11 @@ class WebSocketClient:
         if msg.get("type") == "event":
             callback = self._active.get(msg_id)
             if callback is not None:
-                # A task, so a slow handler never blocks the reader loop.
                 task = asyncio.create_task(self._run_callback(callback, msg.get("event") or {}))
                 self._callback_tasks.add(task)
                 task.add_done_callback(self._callback_tasks.discard)
             return
         if msg_id in self._active:
-            # The ack of a subscription; only a rejection needs handling.
             if not msg.get("success"):
                 error = msg.get("error") or {}
                 log.warning("websocket subscription rejected: %s", error.get("message", ""))

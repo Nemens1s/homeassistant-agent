@@ -47,7 +47,7 @@ class RequestContextMiddleware(AgentMiddleware):
             return request
         try:
             return replace(request, messages=messages)
-        except TypeError:  # pragma: no cover — future langchain may drop dataclass
+        except TypeError:  # pragma: no cover
             return request.override(messages=messages)
 
     def wrap_model_call(self, request, handler):
