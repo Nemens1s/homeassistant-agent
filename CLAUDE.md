@@ -156,10 +156,12 @@ class in `app/config.py`; in the addon container it reads
 ## Hard rules
 
 - No `#` comments in `app/` or `tests/` (pragmas excepted). The *why* goes in
-  ADRs, docstrings or names. `tests/test_comment_ratchet.py` enforces it
-  against `.comment-baseline.json`, whose counts only go down;
-  `/delete-comment` works the backlog. Local paths (ADR location etc.):
-  @.claude/PRIVATE_NOTES.md (gitignored; may not exist).
+  ADRs (`docs/adr/`), docstrings or names. `tests/test_comment_ratchet.py`
+  enforces it against `.comment-baseline.json`, whose counts only go down;
+  `/delete-comment` works the backlog. Before changing an area, read the
+  ADRs whose `Code:` line lists the files you touch; a change that
+  contradicts one updates it (or adds a new ADR) in the same PR.
+  Local-only notes: @.claude/PRIVATE_NOTES.md (gitignored; may not exist).
 - Read-only guarantee is structural, not a runtime flag: tier gating + the
   REST client's write-domain allowlist (empty unless `allow_actions`) + the
   WS command allowlists.
@@ -189,7 +191,8 @@ class in `app/config.py`; in the addon container it reads
 
 ## Where things live
 
-- Specs: `docs/superpowers/specs/` · Plans: `docs/superpowers/plans/`.
+- Specs: `docs/superpowers/specs/` · Plans: `docs/superpowers/plans/` ·
+  Decisions: `docs/adr/` (index in its `README.md`).
 - Deployment: `docs/DEPLOYMENT.md` (addon install, standalone docker build;
   `--build-arg BUILD_ARCH=aarch64` for ARM).
 - Addon packaging: `config.yaml` (options schema mirrors Settings),

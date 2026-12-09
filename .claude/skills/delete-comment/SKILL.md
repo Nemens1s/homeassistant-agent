@@ -42,14 +42,14 @@ Arguments: optional file paths. With none, work through `.comment-baseline.json`
 
 ## Where things go
 
-- **ADRs** and **excuse issue notes**: the locations are in
-  `.claude/PRIVATE_NOTES.md` (local, gitignored). If it is missing, ask where
-  they should go. For ADRs, append to the matching existing ADR (see the index
-  `README.md`) before creating a new one; new ones are `NNNN-kebab-title.md`
-  with Status, Code, Context (optional), Decision, Consequences, plus an index
-  row. Issue notes: one `NN-slug.md` per hack (quoted comment, what the code
-  does, proposed fix) plus a `README.md` index. Do not file GitHub issues
-  unless asked.
+- **ADRs:** `docs/adr/` in this repo, committed with the PR. Append to the
+  matching ADR (see `docs/adr/README.md`) before creating a new one; new ones
+  are `NNNN-kebab-title.md` with Status, Code, Context (optional), Decision,
+  Consequences, plus an index row.
+- **Excuse issue notes:** location in `.claude/PRIVATE_NOTES.md` (local,
+  gitignored); if it is missing, ask. One `NN-slug.md` per hack (quoted
+  comment, what the code does, proposed fix) plus a `README.md` index. Do not
+  file GitHub issues unless asked.
 
 ## Rules
 
