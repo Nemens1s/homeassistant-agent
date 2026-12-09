@@ -17,14 +17,9 @@ _ENTITY_HELP = "The watched entity whose state change triggers the task."
 
 
 def _normalise(state: str) -> str:
-    # "Segment cleaning", "segment-cleaning" and "segment_cleaning" are one state.
     return state.strip().lower().replace(" ", "_").replace("-", "_")
 
 
-# Domains whose states HA fixes, as raw state -> UI label. These entities
-# have no `options` attribute, so without this list a label like
-# "Returning to dock" would be stored as-is and never match `returning`.
-# (person/device_tracker are left out: their state can be any zone name.)
 _ON_OFF = {"on": "On", "off": "Off"}
 DOMAIN_STATES: dict[str, dict[str, str]] = {
     "vacuum": {
@@ -108,8 +103,6 @@ def dynamic_params(ctx) -> type[BaseModel]:
 
 async def handler(params: Params, ctx) -> ToolResult:
     if ctx.settings.max_tier < 2:
-        # A scheduled task fires into a run that needs trigger_action /
-        # notify_user (ACTION tier); below tier 2 it would silently do nothing.
         return ToolResult.error(
             "feature_disabled",
             "Scheduling needs actions enabled (max_tier 2); a task would fire with nothing able to act.",
@@ -135,10 +128,6 @@ async def handler(params: Params, ctx) -> ToolResult:
         if error is not None:
             return error
 
-    # Enum sensors (e.g. a vacuum status) list their raw states in `options`;
-    # the UI shows labels like "Segment cleaning" that would never match.
-    # 'any' is an explicit choice now (to_state is required): a small model
-    # left it empty and the task fired on the vacuum's next change of any kind.
     states = []
     if params.to_state.strip().lower() != "any":
         state = await ctx.rest.get_state(params.entity_id)
@@ -200,7 +189,7 @@ register(
             "schedule_at_time."
         ),
         params_model=Params,
-        tier=Tier.READ,  # agent-local state only; never writes to HA
+        tier=Tier.READ,
         handler=handler,
         dynamic_params=dynamic_params,
     )

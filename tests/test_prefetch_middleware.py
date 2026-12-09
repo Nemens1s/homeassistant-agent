@@ -26,7 +26,7 @@ TOOLS = {"get_entity_state", "search_entities", "list_devices", "get_areas",
     ("is anyone home?", ("get_person_locations", {})),
     ("is it raining and is anyone home?", None),
     ("remind me when someone gets home", None),
-    ("Is the vacuum running?", None),  # get_vacuum_state is not enabled
+    ("Is the vacuum running?", None),
 ])
 def test_decide_prefetch_table(text, expected):
     got = decide_prefetch(text, TOOLS, AREAS, {"light.lamp", "light.desk"})
@@ -126,10 +126,10 @@ async def test_tool_missing_after_subsetting_falls_through():
 async def test_lookups_run_only_after_the_cheap_gates():
     rest = _Rest()
     mw = PreFetchMiddleware(rest=rest)
-    assert await mw.decide("turn on light.lamp", TOOLS) is None  # a command
+    assert await mw.decide("turn on light.lamp", TOOLS) is None
     assert await mw.decide("Show me the history of light.lamp today?", TOOLS) is None
     assert rest.calls == 0
-    assert (await mw.decide("Is light.desk on?", TOOLS)) is None  # HA does not have it
+    assert (await mw.decide("Is light.desk on?", TOOLS)) is None
     assert rest.calls == 1
 
 

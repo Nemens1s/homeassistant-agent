@@ -19,7 +19,6 @@ from urllib.parse import unquote, urlsplit
 DEFAULT_DIR = Path(__file__).resolve().parent.parent.parent / ".evals"
 VIEWER_HTML = Path(__file__).parent / "viewer" / "index.html"
 
-# run.py names files "<YYYY-MM-DDTHH-MM-SS>_<model>_<provider>.json".
 FILENAME_TIMESTAMP = re.compile(r"^(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})$")
 
 
@@ -115,8 +114,6 @@ def list_runs(results_dir: Path) -> list[dict]:
 def make_server(results_dir: Path, port: int) -> ThreadingHTTPServer:
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
-            # Only answer requests addressed to this server by its local name,
-            # so a web page using DNS rebinding can't read the results.
             own_port = self.server.server_address[1]
             if self.headers.get("Host", "") not in (f"127.0.0.1:{own_port}", f"localhost:{own_port}"):
                 self._send(404, "text/plain; charset=utf-8", b"not found")
@@ -145,7 +142,7 @@ def make_server(results_dir: Path, port: int) -> ThreadingHTTPServer:
             self.end_headers()
             self.wfile.write(body)
 
-        def log_message(self, format, *args) -> None:  # keep the terminal quiet
+        def log_message(self, format, *args) -> None:
             pass
 
     return ThreadingHTTPServer(("127.0.0.1", port), Handler)

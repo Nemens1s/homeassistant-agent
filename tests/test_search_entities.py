@@ -82,7 +82,6 @@ async def test_search_case_insensitive():
 
 
 async def test_search_multi_word_query_matches_any_word():
-    # "roborock cleaner" — "cleaner" matches nothing, "roborock" matches two entities
     result = await _defn().handler(_defn().params_model(query="roborock cleaner"), _ctx())
     assert result.status == "ok"
     ids = [r["entity_id"] for r in result.data["rows"]]
@@ -193,7 +192,6 @@ async def test_search_max_rows_stays_the_upper_bound():
 
 
 async def test_search_plural_still_finds_singular_names():
-    # A "Kitchen Lights" group must not hide the individual kitchen lights.
     states = RANKING_STATES + [
         {"entity_id": "light.kitchen_lights", "state": "on", "attributes": {"friendly_name": "Kitchen Lights"}},
     ]

@@ -22,7 +22,6 @@ def _settings():
     )
 
 
-# --- display_transcript (pure) ---------------------------------------------
 def test_display_transcript_reconstructs_user_and_bot():
     messages = [HumanMessage("goodnight"), AIMessage("Done — see you.")]
     assert display_transcript(messages) == [
@@ -54,7 +53,6 @@ def test_display_transcript_skips_tool_calls_and_tool_messages():
     ]
 
 
-# --- GET /api/history -------------------------------------------------------
 class FakeStateAgent:
     def __init__(self, by_thread):
         self._by_thread = by_thread
@@ -125,7 +123,7 @@ async def test_close_dangling_turn_appends_marker(monkeypatch):
     except httpx.ConnectError:
         pass
     await close_dangling_turn(agent, "t1")
-    await close_dangling_turn(agent, "t1")  # idempotent: last message is no longer human
+    await close_dangling_turn(agent, "t1")
     messages = (await agent.aget_state(config)).values["messages"]
     assert [m.type for m in messages] == ["human", "ai"]
     assert messages[-1].content == UNANSWERED_MARKER
@@ -338,7 +336,7 @@ async def test_close_stopped_turn_leaves_no_dangling_tool_call(monkeypatch, limi
 
     agent, config = await _stopped_agent(monkeypatch, limit)
     await close_stopped_turn(agent, "t-stop")
-    await close_stopped_turn(agent, "t-stop")  # idempotent
+    await close_stopped_turn(agent, "t-stop")
     messages = (await agent.aget_state(config)).values["messages"]
 
     answered = set()

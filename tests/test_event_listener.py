@@ -111,9 +111,9 @@ async def test_clock_listed_twice_is_subscribed_once(store):
     listener, ws, runner = _listener(store, watched_entities=[VACUUM, CLOCK])
     await listener.start()
     assert ws.subscriptions[0][0]["trigger"]["entity_id"] == [VACUUM, CLOCK]
-    _vacuum_note(store, to_state=None)  # matches any vacuum change, never a clock tick
+    _vacuum_note(store, to_state=None)
     await listener.handle_event(_event(CLOCK, "09:31 05-10-2026", "09:32 05-10-2026"))
-    assert runner.runs == []  # a clock tick is never a state-note trigger
+    assert runner.runs == []
 
 
 async def test_start_without_anything_to_watch(store):
@@ -135,12 +135,12 @@ async def test_matched_event_marks_fired_before_running(store):
     await listener.handle_event(_event(VACUUM, "docked", "cleaning"))
     run = runner.runs[0]
     assert run["ids"] == [note_id]
-    assert run["statuses"] == ["fired"]  # already fired when the agent starts
+    assert run["statuses"] == ["fired"]
     assert run["trigger"] == Trigger(
         kind="state", entity_id=VACUUM, from_state="docked", to_state="cleaning"
     )
     await listener.handle_event(_event(VACUUM, "docked", "cleaning"))
-    assert len(runner.runs) == 1  # one-shot
+    assert len(runner.runs) == 1
 
 
 @pytest.mark.parametrize("old, new", [("unavailable", "cleaning"), ("cleaning", "unknown")])
@@ -182,9 +182,9 @@ async def test_switch_off_or_unreadable_keeps_notes_pending(store, rest):
     note_id = _vacuum_note(store)
     listener, _, runner = _listener(store, rest=rest)
     await listener.handle_event(_event(VACUUM, "docked", "cleaning"))
-    assert runner.runs == []  # no LLM call
+    assert runner.runs == []
     pending = store.list_pending(datetime.now(timezone.utc))
-    assert [note.id for note in pending] == [note_id]  # can still fire later
+    assert [note.id for note in pending] == [note_id]
 
 
 async def test_note_fires_once_switch_is_back_on(store):

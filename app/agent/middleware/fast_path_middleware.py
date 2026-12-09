@@ -28,9 +28,6 @@ log = logging.getLogger("fast_path")
 
 FASTPATH_PREFIX = conventions.FASTPATH_PREFIX
 
-# A request about the future ("once the vacuum starts, stop it") must reach the
-# LLM, which saves a note — classifying it would run the action right now.
-# Errs toward the LLM: a false positive costs latency, never correctness.
 _DEFERRAL_CUE = re.compile(
     r"\b(when|once|after|if|remind\w*|later|tomorrow|tonight|next time|as soon as)\b"
     r"|\bin \d+\b|\bat \d{1,2}[:.]\d{2}\b",
@@ -84,9 +81,6 @@ def templated_reply(messages: list) -> AIMessage:
     """The step after a synthetic trigger_action call: the templated reply,
     no model call."""
     last = messages[-1]
-    # fastpath_entity_id does NOT survive onto the ToolMessage (LangGraph
-    # constructs it from the tool result only); read the entity_id from the
-    # preceding AIMessage's tool_calls args instead.
     try:
         prev = messages[-2]
         prev_args = prev.tool_calls[0]["args"]
@@ -130,13 +124,13 @@ class FastPathMiddleware(AgentMiddleware):
     def __init__(self, backend, menu_provider, threshold: float, tracer=None, store_conn=None,
                  health=None, ws=None):
         super().__init__()
-        self._ws = ws  # for the area registry (room correction); None disables it
+        self._ws = ws
         self._backend = backend
         self._menu_provider = menu_provider
         self._threshold = threshold
         self._tracer = tracer
         self._store_conn = store_conn
-        self._health = health  # ServiceHealth for the fast-path service, or None
+        self._health = health
 
     def _safe_set(self, span, key, value):
         """Set a span attribute without raising — keeps telemetry fail-open.
@@ -168,11 +162,9 @@ class FastPathMiddleware(AgentMiddleware):
         messages = request.messages
         last = messages[-1] if messages else None
 
-        # Step after a fast-path tool call → templated reply.
         if is_synthetic_result(last, FASTPATH_PREFIX):
             return templated_reply(messages)
 
-        # First step of a turn → classify.
         if isinstance(last, HumanMessage):
             if opted_out(request):
                 self._record_skip("disabled")
@@ -188,7 +180,6 @@ class FastPathMiddleware(AgentMiddleware):
             if result is not None:
                 decision, menu = result
                 if decision.entity_id is not None and decision.confidence >= self._threshold:
-                    # Fall through when required params are missing — the LLM must resolve them.
                     item = next((i for i in menu.items if i.entity_id == decision.entity_id), None)
                     if item:
                         required = item.parameters.get("required") or []
@@ -267,7 +258,6 @@ class FastPathMiddleware(AgentMiddleware):
         request area and no room named, use the area instead. Returns the
         decision to run, or None to fall through to the LLM (the area is not
         a room this action supports)."""
-        # A (re)connecting socket would make the lookup wait out its timeout.
         if "room" not in decision.arguments or not ws_is_ready(self._ws):
             return decision
         area_id = scope_from_running_graph().request.area_id
@@ -306,16 +296,11 @@ class FastPathMiddleware(AgentMiddleware):
                                       arguments, name)
 
 
-# A compound request ("lights on and close the blinds", "lights on. Is the
-# door locked?") may need a second action or an answer, so the model must see
-# the first result. Errs toward the model.
 _COORDINATION_CUE = re.compile(
     r"\band\b|\bthen\b|\balso\b|\bafter that\b|[,.;?!&+/\n]",
     re.IGNORECASE,
 )
 
-# "close all the blinds" may take one call per room. Templated only when the
-# call itself covers everything (a param value of "all").
 _SCOPE_CUE = re.compile(
     r"\b(all|both|every|everything|everywhere|upstairs|downstairs|whole house)\b",
     re.IGNORECASE,

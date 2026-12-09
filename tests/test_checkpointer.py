@@ -31,7 +31,6 @@ async def test_empty_path_yields_bounded_memory_saver():
 
 
 async def test_bounded_saver_is_still_the_in_memory_kind():
-    # Guards against a future refactor swapping in a durable saver by default.
     settings = Settings(_env_file=None)
     async with open_checkpointer(settings) as saver:
         assert isinstance(saver, MemorySaver)
@@ -42,12 +41,10 @@ async def test_path_persists_across_lifetimes(tmp_path: Path):
     settings = Settings(_env_file=None, checkpoint_db_path=str(db))
     cfg = _config("t1")
 
-    # First "process lifetime": write a checkpoint, then close the saver.
     async with open_checkpointer(settings) as saver:
         assert not isinstance(saver, BoundedMemorySaver)
         await saver.aput(cfg, _checkpoint(), {"source": "input", "step": 0}, {})
 
-    # Second lifetime (fresh saver, same file): the checkpoint survives.
     async with open_checkpointer(settings) as saver2:
         tup = await saver2.aget_tuple(cfg)
         assert tup is not None

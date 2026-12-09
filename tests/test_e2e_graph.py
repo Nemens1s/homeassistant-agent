@@ -46,7 +46,6 @@ async def test_tool_call_flows_through_adapter_and_middleware(monkeypatch):
     agent = _scripted_agent(monkeypatch, responses)
     cfg = {"configurable": {"thread_id": "t1"}, "recursion_limit": 15}
     result = await agent.ainvoke({"messages": [{"role": "user", "content": "kitchen light?"}]}, config=cfg)
-    # tool ran through the adapter: its ToolMessage content is an envelope
     tool_msgs = [m for m in result["messages"] if m.type == "tool"]
     assert tool_msgs, "tool was not executed"
     envelope = json.loads(tool_msgs[0].content)
@@ -67,7 +66,6 @@ async def test_guard_resets_between_runs(monkeypatch):
     cfg = {"configurable": {"thread_id": "t2"}, "recursion_limit": 15}
     r1 = await agent.ainvoke({"messages": [{"role": "user", "content": "q1"}]}, config=cfg)
     r2 = await agent.ainvoke({"messages": [{"role": "user", "content": "q2"}]}, config=cfg)
-    # identical first tool call in run 2 must NOT be flagged repeated_call
     for result in (r1, r2):
         env = json.loads([m for m in result["messages"] if m.type == "tool"][-1].content)
         assert env["status"] == "ok"
@@ -78,7 +76,6 @@ async def test_a_hassil_call_runs_in_the_graph_with_no_model_call(monkeypatch):
     registry._reset_for_tests()
     settings = Settings(_env_file=None, allow_actions=True, hassil_enabled=True)
     ctx = ToolContext(settings=settings, rest=FakeRest(), ws=None)
-    # No scripted responses: any model call would fail the run.
     monkeypatch.setattr(factory_mod, "build_llm", lambda s: ScriptedModel(responses=[]))
     agent = factory_mod.build_agent(settings, ctx)
     call = {"entity_id": "script.ai_action_lights_on", "params": {"room": "bedroom"},
@@ -91,8 +88,6 @@ async def test_a_hassil_call_runs_in_the_graph_with_no_model_call(monkeypatch):
     tool_msgs = [m for m in result["messages"] if m.type == "tool"]
     assert len(tool_msgs) == 1
     assert tool_msgs[0].tool_call_id.startswith("hassil-")
-    # The gate ran (the AI switch is unreadable here, so it refused), then
-    # the templated reply.
     assert json.loads(tool_msgs[0].content)["status"] == "error"
     assert result["messages"][-1].response_metadata.get("templated_reply") is True
     registry._reset_for_tests()

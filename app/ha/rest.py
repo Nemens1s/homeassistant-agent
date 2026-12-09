@@ -12,9 +12,6 @@ import time
 
 import httpx
 
-# How long a script's config is reused. list_actions, check_action and the
-# fast-path menu each read every ai_* script's config per turn; the menu
-# already accepts this much staleness.
 SCRIPT_CONFIG_TTL_S = 60.0
 
 

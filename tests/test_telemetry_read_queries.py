@@ -84,9 +84,6 @@ def test_prefetch_hit_is_its_own_path(tmp_path):
     assert s["fast_path_hit_rate"] == 0.0
     assert recent_requests(conn, limit=10)["rows"][0]["path"] == "prefetch"
 
-# ---------------------------------------------------------------------------
-# TDD anchor: summary counts requests by path
-# ---------------------------------------------------------------------------
 
 
 def test_summary_counts_requests_by_path(tmp_path):
@@ -97,7 +94,6 @@ def test_summary_counts_requests_by_path(tmp_path):
             "VALUES (?, '2026-09-17T00:00:00Z','ui','hi','agent', 'ok')",
             (rid,),
         )
-    # r1 and r3 were fast-path hits (authoritative signal = model_calls.fast_path).
     _add_fast_path_step(conn, "r1")
     _add_fast_path_step(conn, "r3")
     conn.commit()
@@ -106,9 +102,6 @@ def test_summary_counts_requests_by_path(tmp_path):
     assert s["requests_by_path"]["agent"] == 1
 
 
-# ---------------------------------------------------------------------------
-# summary: outcome counts
-# ---------------------------------------------------------------------------
 
 
 def test_summary_outcome_counts(tmp_path):
@@ -127,9 +120,6 @@ def test_summary_outcome_counts(tmp_path):
     assert counts["recursion_limit"] == 1
 
 
-# ---------------------------------------------------------------------------
-# summary: fast-path hit rate
-# ---------------------------------------------------------------------------
 
 
 def test_summary_fast_path_hit_rate(tmp_path):
@@ -140,7 +130,6 @@ def test_summary_fast_path_hit_rate(tmp_path):
             "VALUES (?, '2026-09-17T00:00:00Z','ui','hi','agent', 'ok')",
             (rid,),
         )
-    # Two of four were fast-path hits.
     _add_fast_path_step(conn, "r1")
     _add_fast_path_step(conn, "r2")
     conn.commit()
@@ -154,9 +143,6 @@ def test_summary_fast_path_hit_rate_no_requests(tmp_path):
     assert s["fast_path_hit_rate"] is None
 
 
-# ---------------------------------------------------------------------------
-# summary: label counts
-# ---------------------------------------------------------------------------
 
 
 def test_summary_label_counts(tmp_path):
@@ -177,9 +163,6 @@ def test_summary_label_counts(tmp_path):
     assert lc["thumbs_down"] == 1
 
 
-# ---------------------------------------------------------------------------
-# summary: duration percentiles (may be None with no data)
-# ---------------------------------------------------------------------------
 
 
 def test_summary_has_duration_percentiles_keys(tmp_path):
@@ -191,9 +174,6 @@ def test_summary_has_duration_percentiles_keys(tmp_path):
     assert "ttft_p95_by_path" in s
 
 
-# ---------------------------------------------------------------------------
-# v1 → v2 migration test
-# ---------------------------------------------------------------------------
 
 
 def test_v1_to_v2_migration_creates_views(tmp_path):
@@ -201,15 +181,12 @@ def test_v1_to_v2_migration_creates_views(tmp_path):
     import importlib
     import unittest.mock as mock
 
-    # Create a v1 store by temporarily patching SCHEMA_VERSION to 1.
     with mock.patch("app.telemetry.store.SCHEMA_VERSION", 1):
-        # Also temporarily shorten _MIGRATIONS so only v1 applies.
         import app.telemetry.store as store_mod
         original_migrations = store_mod._MIGRATIONS[:]
         store_mod._MIGRATIONS = store_mod._MIGRATIONS[:1]
         try:
             conn_v1 = open_store(str(tmp_path / "t.sqlite"))
-            # Insert a request row to verify data survives migration.
             conn_v1.execute(
                 "INSERT INTO requests (request_id, ts_start, channel, input_text, path, outcome) "
                 "VALUES ('r1','2026-09-17T00:00:00Z','ui','hi','agent','ok')"
@@ -221,12 +198,10 @@ def test_v1_to_v2_migration_creates_views(tmp_path):
         finally:
             store_mod._MIGRATIONS = original_migrations
 
-    # Now open again with the full schema — the later migrations should apply.
     conn_v2 = open_store(str(tmp_path / "t.sqlite"))
     v2 = conn_v2.execute("SELECT version FROM schema_version").fetchone()[0]
     assert v2 == store_mod.SCHEMA_VERSION
 
-    # All three views should exist.
     views = {
         row[0]
         for row in conn_v2.execute(
@@ -237,7 +212,6 @@ def test_v1_to_v2_migration_creates_views(tmp_path):
     assert "tool_offer_stats" in views
     assert "request_quality" in views
 
-    # Original data survived.
     row = conn_v2.execute("SELECT request_id FROM requests WHERE request_id='r1'").fetchone()
     assert row is not None
 
@@ -248,14 +222,10 @@ def test_v2_migration_idempotent(tmp_path):
     """Opening a v2 store a second time must not error."""
     conn = open_store(str(tmp_path / "t.sqlite"))
     conn.close()
-    # Re-open — should not raise.
     conn2 = open_store(str(tmp_path / "t.sqlite"))
     conn2.close()
 
 
-# ---------------------------------------------------------------------------
-# recent_requests: basic shape
-# ---------------------------------------------------------------------------
 
 
 def test_recent_requests_basic(tmp_path):
@@ -270,7 +240,6 @@ def test_recent_requests_basic(tmp_path):
     result = recent_requests(conn, limit=10)
     assert "rows" in result
     assert "next_cursor" in result
-    # newest first
     assert result["rows"][0]["request_id"] == "r2"
     assert result["rows"][1]["request_id"] == "r1"
 
@@ -293,9 +262,6 @@ def test_recent_requests_pagination(tmp_path):
     assert page2["next_cursor"] is None
 
 
-# ---------------------------------------------------------------------------
-# Endpoint tests: GET /api/telemetry/summary and GET /api/telemetry/requests
-# ---------------------------------------------------------------------------
 
 
 def _make_telemetry_settings(tmp_path):

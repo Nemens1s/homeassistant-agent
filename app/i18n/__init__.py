@@ -16,7 +16,6 @@ from app.telemetry import conventions as C
 
 log = logging.getLogger("agent.i18n")
 
-# Where the hand-written glossary used to live; it is no longer read.
 LEGACY_GLOSSARY_PATH = "/config/gosling/glossary.yaml"
 
 __all__ = [

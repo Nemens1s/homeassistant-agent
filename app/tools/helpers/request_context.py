@@ -34,7 +34,7 @@ async def device_area(ctx, device_id: str | None) -> tuple[str, str] | None:
         if not area_id:
             return None
         names = await area_names(ctx)
-    except Exception:  # fail open: see module docstring
+    except Exception:
         log.debug("request context: device area lookup failed", exc_info=True)
         return None
     name = names.get(area_id)
@@ -49,7 +49,7 @@ async def user_person(ctx, user_id: str | None) -> tuple[str, str] | None:
         return None
     try:
         states = await ctx.rest.list_states()
-    except Exception:  # fail open: see module docstring
+    except Exception:
         log.debug("request context: person lookup failed", exc_info=True)
         return None
     for state in states:
@@ -126,7 +126,7 @@ def named_area(text: str, areas: list[dict]) -> dict | None:
     also "bedroom"). None when no area or more than one is named. Unlike
     names_a_room this errs toward no: its callers act on the answer."""
     text = _normalise(text or "")
-    matches = []  # (start, end, area)
+    matches = []
     for area in areas:
         for term in room_terms([area], []):
             words = []

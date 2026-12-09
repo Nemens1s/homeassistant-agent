@@ -29,7 +29,6 @@ from datetime import datetime, timedelta, timezone
 
 log = logging.getLogger("agent.retention")
 
-# First run shortly after boot, then once a day.
 _FIRST_RUN_DELAY_S = 60
 _INTERVAL_S = 24 * 60 * 60
 
@@ -41,7 +40,6 @@ CREATE TABLE IF NOT EXISTS thread_activity (
 )
 """
 
-# Child tables first: they reference requests(request_id).
 _TELEMETRY_CHILD_TABLES = ("model_calls", "tool_calls", "fast_path_decisions")
 
 
@@ -82,7 +80,7 @@ class ThreadActivity:
                 "SELECT thread_id, MAX(checkpoint_id) FROM checkpoints GROUP BY thread_id"
             ).fetchall()
         except sqlite3.OperationalError:
-            return []  # no checkpoints table yet: nothing was ever saved
+            return []
         known = {}
         for thread_id, checkpoint_id in self._conn.execute(
             "SELECT thread_id, last_checkpoint_id FROM thread_activity"

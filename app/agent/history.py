@@ -18,12 +18,8 @@ from app.telemetry.thinking import split_thinking
 
 log = logging.getLogger("agent.history")
 
-# Closes a turn whose model call failed because the LLM was unreachable, so
-# the thread never holds two user messages in a row. Hidden from the UI.
 UNANSWERED_MARKER = "(not answered: language model unavailable)"
 
-# Closes a turn the agent stopped at its step limit (GraphRecursionError).
-# Hidden from the UI like UNANSWERED_MARKER.
 STEP_LIMIT_MARKER = "(not answered: stopped at the step limit)"
 _HIDDEN_MARKERS = (UNANSWERED_MARKER, STEP_LIMIT_MARKER)
 
@@ -58,7 +54,7 @@ async def close_stopped_turn(agent, thread_id: str) -> None:
             return
         last = messages[-1]
         if isinstance(last, AIMessage) and not last.tool_calls:
-            return  # the turn already ended on a reply
+            return
         closing = []
         if isinstance(last, AIMessage):
             envelope = ToolResult.error("aborted", "stopped: step limit").to_json()

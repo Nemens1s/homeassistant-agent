@@ -155,6 +155,13 @@ class in `app/config.py`; in the addon container it reads
 
 ## Hard rules
 
+- No `#` comments in `app/` or `tests/` (pragmas excepted). The *why* goes in
+  ADRs (`docs/adr/`), docstrings or names. `tests/test_comment_ratchet.py`
+  enforces it against `.comment-baseline.json`, whose counts only go down;
+  `/delete-comment` works the backlog. Before changing an area, read the
+  ADRs whose `Code:` line lists the files you touch; a change that
+  contradicts one updates it (or adds a new ADR) in the same PR.
+  Local-only notes: @.claude/PRIVATE_NOTES.md (gitignored; may not exist).
 - Read-only guarantee is structural, not a runtime flag: tier gating + the
   REST client's write-domain allowlist (empty unless `allow_actions`) + the
   WS command allowlists.
@@ -163,7 +170,6 @@ class in `app/config.py`; in the addon container it reads
 - langchain v1 API only (`create_agent`, `langchain.agents.middleware`);
   verify API details against the installed venv (`inspect`), don't trust
   training data — this has bitten before.
-- Use regular branches. DO not use worktrees
 - No direct commits or pushes to `main` — they are rejected by branch protection. All changes go through a feature branch and a PR.
 - Prefer plain, readable Python: regular `for` loops over comprehensions,
   explicit steps over clever one-liners. Optimize for readability, not
@@ -180,12 +186,13 @@ class in `app/config.py`; in the addon container it reads
   under the version the merge will produce (every merge is a release): the
   next patch by default; for a minor/major release set it by hand in
   `pyproject.toml` + `config.yaml` and the bump workflow skips the bump.
-- HA scripts live in the SmartHome repo (`Suur-Ameerika/ai_actions/`); this
-  repo only defines their contract.
+- The `ai_*` scripts/automations live in the user's Home Assistant config,
+  not here; this repo only defines their contract.
 
 ## Where things live
 
-- Specs: `docs/superpowers/specs/` · Plans: `docs/superpowers/plans/`.
+- Specs: `docs/superpowers/specs/` · Plans: `docs/superpowers/plans/` ·
+  Decisions: `docs/adr/` (index in its `README.md`).
 - Deployment: `docs/DEPLOYMENT.md` (addon install, standalone docker build;
   `--build-arg BUILD_ARCH=aarch64` for ARM).
 - Addon packaging: `config.yaml` (options schema mirrors Settings),

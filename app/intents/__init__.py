@@ -62,20 +62,15 @@ async def refresh_actions(matcher: HassilMatcher, menu_provider, states: list[di
     problems = set()
     for item in menu.items:
         for rule in item.intents:
-            # A rule the action cannot take (a field on an automation, a
-            # misspelled script field) never fires: the user would get an
-            # error instead of the agent. It still counts for ambiguity.
             problem = rule.problem or check_fields(rule, item.parameters)
             if problem and not rule.problem:
                 rule = replace(rule, problem=problem)
             if problem:
                 problems.add(f"{rule.action} {rule.intent or INTENT_MARKER}: {problem}")
             rules.append(rule)
-        # A turned-off automation keeps its rules (ambiguity) but never fires.
         if item.enabled:
             actions[item.entity_id] = display_action_name(item.name, item.entity_id)
     matcher.report_problems(problems)
-    # Reloading templates parses JSON: off the event loop.
     await asyncio.to_thread(matcher.set_menu, rules, actions)
 
 

@@ -6,8 +6,8 @@ from app.needle.menu import Menu, MenuItem
 def test_menu_hash_changes_on_description_but_signature_would_not():
     m1 = Menu(items=(MenuItem("automation.ai_action_night", "Night", "goodnight"),), signature="sig")
     m2 = Menu(items=(MenuItem("automation.ai_action_night", "Night", "sleep well"),), signature="sig")
-    assert menu_hash(m1) != menu_hash(m2)          # description is part of the hash
-    assert m1.signature == m2.signature            # signature is entity-id only
+    assert menu_hash(m1) != menu_hash(m2)
+    assert m1.signature == m2.signature
 
 
 def test_hash_is_16_hex():

@@ -164,7 +164,7 @@ async def test_schedule_at_time_at(store):
     assert result.data["fire_at"] == "18:00 05-10-2026"
     note = _pending(store)[0]
     assert note.fire_at_local == "2026-10-05 18:00"
-    assert note.expires_at_local == "2026-10-05 20:00"  # default 120 min grace
+    assert note.expires_at_local == "2026-10-05 20:00"
 
 
 async def test_schedule_at_time_accepts_loose_time(store):

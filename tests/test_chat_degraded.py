@@ -237,7 +237,6 @@ def test_non_outage_agent_error_is_a_spoken_error_not_a_500():
         body = resp.json()
         assert "something went wrong" in body["reply"]
         assert body["degraded"] is False
-        # A bug is not an outage: the LLM must not be marked down.
         assert client.app.state.llm_health.state != "down"
 
 

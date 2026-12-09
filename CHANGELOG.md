@@ -6,6 +6,14 @@ produces: the next patch by default (the bump workflow sets it), or a
 minor/major version set by hand in `pyproject.toml` + `config.yaml`
 (the workflow then leaves it alone).
 
+## 0.5.6
+
+### Changed
+
+- Code comments removed from the codebase; a test now blocks new ones (with
+  a shrinking allowance for the few files not cleaned up yet). No change in
+  behaviour.
+
 ## 0.5.5
 
 ### Added

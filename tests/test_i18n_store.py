@@ -55,14 +55,12 @@ def test_a_broken_database_does_not_raise(tmp_path):
     path = tmp_path / "not-a-db.sqlite"
     path.write_text("this is not sqlite", encoding="utf-8")
     store = LangOverlay(str(path))
-    # Never raises into a request: recording and reading just do nothing.
     store.record("t1", language="de", original_text="o", english_text="e",
                  reply_en="r", reply_native="n")
     assert store.rows_for("t1") == []
     store.close()
 
 
-# --- substitution -----------------------------------------------------------
 def _row(english_text, original_text, reply_en, reply_native, turn_index=0):
     return {
         "turn_index": turn_index,

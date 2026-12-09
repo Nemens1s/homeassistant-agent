@@ -1,4 +1,3 @@
-# tests/test_telemetry_fastpath_spans.py
 import pytest
 from types import SimpleNamespace
 from langchain_core.messages import HumanMessage
@@ -121,7 +120,6 @@ async def test_classify_span_disabled_skip_reason():
     await mw.awrap_model_call(req, handler)
     assert called == {"yes": True}
     spans = [s for s in exp.get_finished_spans() if s.name == "fast_path.classify"]
-    # disabled before classification: a span with skip_reason=disabled should be emitted
     assert len(spans) == 1
     assert spans[0].attributes["gosling.fast_path.skip_reason"] == "disabled"
 

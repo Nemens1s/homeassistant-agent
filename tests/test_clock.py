@@ -155,7 +155,6 @@ def test_normalise_clock_time_accepts(raw, expected):
 
 @pytest.mark.parametrize("raw", [
     "25:00", "6", "tonight", "180", "13pm", None, "",
-    # 12-hour without a day part: morning or evening is never guessed
     "half past six", "6 o'clock", "quarter to seven",
     "12 in the evening", "² o'clock",
     "18:00 in the morning", "00:30 in the evening",
@@ -171,7 +170,7 @@ def test_normalise_clock_time_rejects(raw):
         ("18.00 06-10-2026", "18:00 06-10-2026"),
         ("6:30pm 06-10-2026", "18:30 06-10-2026"),
         ("18:00 06-10-2026", "18:00 06-10-2026"),
-        ("tonight", "tonight"),  # left for resolve_fire_at to reject
+        ("tonight", "tonight"),
     ],
 )
 def test_normalise_at_keeps_date_suffix(raw, expected):

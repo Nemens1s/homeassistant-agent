@@ -28,24 +28,14 @@ from app.tools.context import ToolContext
 
 log = logging.getLogger("agent.factory")
 
-# Chat-template framing (role tokens, tool-call wrappers) the measured
-# prompt + schemas do not include.
 _TEMPLATE_ALLOWANCE = 200
-# The history budget never goes below this; when it has to, the server
-# truncates the context (logged as a warning at build time).
 _MIN_HISTORY_BUDGET = 1024
-# Per-call additions the trimmer never sees: the current-time and
-# request-context lines, plus the <home_context> block per watched entity
-# (only attached while there are at most WATCHED_ENTITIES_CAP of them).
 _PER_CALL_LINES_ALLOWANCE = 60
 _PER_WATCHED_ENTITY_TOKENS = 20
 WATCHED_ENTITIES_CAP = 30
 
-_ACTION_ROWS_TTL_S = 60  # how long the EXACT-MATCH action list is cached (own menu only)
+_ACTION_ROWS_TTL_S = 60
 
-# Code-owned base prompt. Action/scheduling guidance is added conditionally
-# below (ACTIONS, DOING THINGS LATER) rather than stated here, so a read-only
-# install never sees it.
 _BASE_PROMPT = (
     "You are an assistant for this Home Assistant instance. "
     "Answer questions about the home using the available tools, and always "
@@ -56,20 +46,8 @@ _BASE_PROMPT = (
     "anything extra that wasn't asked."
 )
 
-# The single source of truth for choosing BETWEEN tools. Individual tool
-# descriptions state only what each tool does and is not for (by intent); the
-# cross-tool routing lives here, in one place that sees the whole taxonomy and
-# cannot drift as tools are renamed. Kept terse — it rides on every call.
 _TOOL_ROUTING_HEADER = "\n\nCHOOSING A TOOL:\n"
 
-# (tools the fragment names, fragment). A fragment is emitted only when every
-# tool it names is on this build's menu, so a small model is never routed to a
-# schema it cannot see; a line covering two tools is split into one fragment
-# per tool, so disabling one keeps the other's guidance. Fragments ending in
-# "\n" close a line; with every tool enabled the text is the same as before.
-# Every phrase quoted here must trigger the tool it points at in
-# tool_router._KEYWORDS (or the tool is CORE); tests/test_tool_router.py
-# enforces that.
 _TOOL_ROUTING: tuple[tuple[frozenset[str], str], ...] = (
     (
         frozenset({"search_entities"}),
@@ -118,7 +96,6 @@ _TOOL_ROUTING: tuple[tuple[frozenset[str], str], ...] = (
 
 
 def _all_enabled(names: frozenset[str], enabled: set[str] | frozenset[str] | None) -> bool:
-    # None means "every tool" (callers that do not know the menu).
     return enabled is None or names <= enabled
 
 
@@ -166,17 +143,6 @@ _MEMORY_NOTES = (
 def build_system_prompt(
     settings: Settings, skills_dir: Path, enabled: set[str] | frozenset[str] | None = None,
 ) -> str:
-    # enabled: names of the tools on the menu; routing lines naming a tool not
-    # in it are dropped. None keeps every line.
-    # CHOOSING A TOOL is appended last (just before HOUSEHOLD INSTRUCTIONS),
-    # not right after the base prompt: with the base shortened to drop the
-    # action/scheduling sentences (moved into the conditional blocks below),
-    # putting the routing rules immediately next to the base put them too far
-    # from the user's question for this install's small model to reliably
-    # follow — e.g. "what devices are in the Living room?" picked get_areas
-    # over list_devices. Keeping ROUTING closest to the query fixed it; see
-    # .superpowers/sdd/2026-10-12-config-ux-cleanup/task-3.1-report.md
-    # ("Fix round 1").
     prompt = _BASE_PROMPT
     if settings.skills_enabled:
         metas = list_skills(skills_dir)
@@ -233,8 +199,6 @@ def _action_rows_provider(ctx: ToolContext, tools) -> ActionRowsProvider | None:
     strict action matcher; or None when this agent cannot trigger actions."""
     if "trigger_action" not in tool_names(tools):
         return None
-    # Every action, flagged or not: a flagged action may only win when no
-    # better unflagged one exists.
     prefixes = (AI_AUTOMATION_PREFIX_ACTION, AI_SCRIPT_PREFIX_ACTION)
     menu_provider = ctx.action_menu
     if menu_provider is None:

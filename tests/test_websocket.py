@@ -26,7 +26,6 @@ async def _fake_ha(ws):
                 )
             )
         elif msg["type"] == "config/entity_registry/list":
-            # no reply — simulates a hung command
             pass
         else:
             await ws.send(
@@ -78,7 +77,6 @@ async def test_request_cached_hits_cache(server_url):
     a = await client.request_cached("config/area_registry/list")
     b = await client.request_cached("config/area_registry/list")
     assert a == b == AREAS
-    # ids increment only once: second call served from cache
     assert client._next_id == 2
     await client.stop()
 
@@ -100,7 +98,6 @@ async def test_request_rejects_non_readonly_command(server_url):
     await client.start(connect_timeout=5)
     with pytest.raises(PermissionError):
         await client.request("call_service", domain="light", service="turn_on")
-    # no message id was consumed and no pending future leaked
     assert client._next_id == 1
     assert client._pending == {}
     await client.stop()
@@ -113,13 +110,10 @@ async def test_request_total_deadline_single_budget(server_url):
     await client.start(connect_timeout=5)
     started = _time.monotonic()
     with pytest.raises(TimeoutError):
-        # fake server answers unknown commands with an error; use a command
-        # it silently ignores instead: add "config/entity_registry/list"
-        # handling to _fake_ha that never replies (see Step 3 note below)
         await client.request("config/entity_registry/list")
     elapsed = _time.monotonic() - started
-    assert elapsed < 1.5  # one budget, not connect-wait + response-wait
-    assert client._pending == {}  # entry popped in finally
+    assert elapsed < 1.5
+    assert client._pending == {}
     await client.stop()
 
 
@@ -268,7 +262,7 @@ async def test_subscribe_before_connect_is_sent_on_connect(event_server):
         await received.put(event)
 
     client = WebSocketClient(url, "secret")
-    await client.subscribe(SUBSCRIBE, on_event)  # not connected yet: only stored
+    await client.subscribe(SUBSCRIBE, on_event)
     assert state["subscribes"] == []
     client.start_background()
     await asyncio.wait_for(received.get(), timeout=5)
@@ -288,7 +282,6 @@ async def test_subscription_is_resent_after_reconnect(event_server):
     await client.start(connect_timeout=5)
     await client.subscribe(SUBSCRIBE, on_event)
     await asyncio.wait_for(received.get(), timeout=5)
-    # second event arrives only if the client reconnected AND resubscribed
     await asyncio.wait_for(received.get(), timeout=10)
     assert len(state["subscribes"]) == 2
     assert state["subscribes"][1]["id"] != state["subscribes"][0]["id"]

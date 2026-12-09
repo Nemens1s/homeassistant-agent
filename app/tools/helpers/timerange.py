@@ -10,8 +10,6 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone, tzinfo
 from typing import Literal, get_args
 
-# Advertised to the LLM as a Literal (JSON-schema enum). Keep this list short:
-# every extra value is a choice a small model can get wrong.
 TimeRange = Literal["last_hour", "last_24h", "today", "yesterday", "last_7d", "last_30d"]
 
 RANGE_VALUES: tuple[str, ...] = get_args(TimeRange)

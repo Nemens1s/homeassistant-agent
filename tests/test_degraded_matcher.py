@@ -100,14 +100,11 @@ def test_extra_words_outside_action_name_do_not_fire():
 
 
 def test_one_extra_word_blocks_firing_even_with_high_score():
-    # Scores ~0.84 with a clear margin, but "garage" is not in the name.
     text = "turn on the living room lights garage"
     assert score(text, "AI Action: Living Room Lights On") >= 0.80
     assert match_action(text, ROWS).winner is None
 
 
-# (text, is a question?) — punctuated and unpunctuated forms of each, since
-# voice STT may or may not add the "?" (Parakeet adds it, Zipformer never does).
 QUESTION_TABLE = [
     ("can you turn the lights on", False),
     ("Can you turn the lights on?", False),

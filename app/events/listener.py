@@ -16,13 +16,10 @@ from app.events.runner import Trigger
 
 log = logging.getLogger("agent.events")
 
-# Restart noise: an entity going to or coming back from these is not a real
-# transition. The clock catches up on its next tick (due_time uses "<=").
 _IGNORED_STATES = ("unavailable", "unknown")
 
 
 def build_subscription(entities: list[str]) -> dict:
-    # "to": None = real state changes only; attribute-only updates are ignored.
     return {
         "type": "subscribe_trigger",
         "trigger": {"platform": "state", "entity_id": list(entities), "to": None},
@@ -39,7 +36,7 @@ class EventListener:
         self._notes = notes
         self._runner = runner
         self._settings = settings
-        self._rest = rest  # point-reads of the AI-actions switch
+        self._rest = rest
 
     def _entities(self) -> list[str]:
         entities = []
@@ -77,7 +74,7 @@ class EventListener:
             return
         notes = self._notes.due_time(now_local)
         if not notes:
-            return  # once a minute — not worth a log line
+            return
         await self._fire(Trigger(kind="time", at=format_clock(now_local)), notes)
 
     async def _on_state(self, entity_id: str, old: str, new: str) -> None:
@@ -104,12 +101,9 @@ class EventListener:
         note_ids = []
         for note in notes:
             note_ids.append(note.id)
-        # Checked before marking fired: with the switch off the notes stay
-        # pending (and may still fire before they expire) and no LLM runs.
         if not await self._ai_switch_on():
             log.info("events: AI actions switched off — notes %s left pending", note_ids)
             return
-        # Fired BEFORE the run: a crash mid-run must not make a note fire twice.
         self._notes.mark_fired(note_ids, datetime.now(timezone.utc))
         log.info("events: firing notes=%s trigger=%s", note_ids, trigger)
         await self._runner.run(trigger, notes)

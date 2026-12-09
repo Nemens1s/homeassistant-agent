@@ -21,8 +21,6 @@ from app.telemetry import conventions as C
 
 log = logging.getLogger("agent.i18n")
 
-# Every new UI conversation is a new thread; keep the language of the most
-# recently used threads only (least recently used is dropped first).
 _MAX_PRIORS = 500
 
 
@@ -40,7 +38,6 @@ class Inbound:
     confidence: float
     original_text: str
     translated: bool
-    # local | detector | thread_prior | person_prior | default
     source: str = "detector"
     glossary_hits: list[str] = field(default_factory=list)
     error: str | None = None
@@ -131,7 +128,6 @@ class LanguageAdapter:
             tracer = get_tracer()
         return tracer.start_as_current_span(name)
 
-    # ---------- inbound ----------
     async def inbound(
         self, text: str, thread_id: str, person_entity_id: str | None = None
     ) -> Inbound:
@@ -170,9 +166,6 @@ class LanguageAdapter:
         language, confidence = detection
         if language not in self._languages:
             return None
-        # Not min_confidence: that is lang-mt's scale. The local scores add
-        # up to 1 over the configured languages, so with two of them the top
-        # one is always at least 0.5.
         if confidence < LOCAL_MIN_CONFIDENCE:
             return None
         return language, confidence
@@ -201,9 +194,6 @@ class LanguageAdapter:
             return await self._inbound_known(
                 text, thread_id, protected, language, confidence, "local")
 
-        # Short or unsure text goes to lang-mt with the prior as a hint: a
-        # confident detection there still overrides it (a short English reply
-        # in a non-English thread stays English), an unsure one falls back to it.
         try:
             result = await self._client.translate(
                 protected.text,
@@ -235,8 +225,6 @@ class LanguageAdapter:
             language = prior or self._default_language
             source = prior_source
             if language != result.src:
-                # The detection we translated from was a guess; redo it with the
-                # language we actually believe in.
                 english, translated, error = await self._retranslate(protected.text, language)
 
         if language == "en":
@@ -296,7 +284,6 @@ class LanguageAdapter:
             return protected_text, False, exc.code
         return retry.text, retry.translated, None
 
-    # ---------- outbound ----------
     async def outbound(self, reply_en: str, inbound: Inbound) -> str:
         if inbound.language == "en" or not reply_en:
             return reply_en
@@ -330,15 +317,12 @@ class LanguageAdapter:
             return text, exc.code
         return self._glossary.restore(result.text, protected, language), None
 
-    # ---------- harness text (notes, notifications) ----------
     async def to_english(self, text: str) -> tuple[str, str]:
         """Translate free text (a memory note) to English for storage.
         Returns (english, source language). Fail-open: the text as-is."""
         if not text:
             return text, "en"
         protected = self._glossary.protect(text)
-        # Same local-detect-first path as inbound: an English note never
-        # round-trips through lang-mt.
         src = "auto"
         detection = self._detect_local(protected.text)
         if detection is not None:

@@ -21,7 +21,6 @@ async def handler(params: Params, ctx) -> ToolResult:
     if not battery_states:
         return ToolResult.ok({"batteries": []})
 
-    # Build area lookup if WS is available
     area_by_entity: dict[str, str] = {}
     if ws_ready(ctx):
         areas = await ctx.ws.request_cached("config/area_registry/list")
@@ -56,8 +55,6 @@ async def handler(params: Params, ctx) -> ToolResult:
 
     results.sort(key=sort_key)
     data: dict = {"batteries": results}
-    # Alias legend lets the agent map a query like "sonja's battery" to the
-    # canonical person whose name appears in a device's friendly_name.
     aliases = alias_legend(ctx.settings)
     if aliases:
         data["name_aliases"] = aliases

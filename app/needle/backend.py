@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 
-from app.fast_path.backend import Decision  # noqa: F401 — re-exported for compat
+from app.fast_path.backend import Decision  # noqa: F401
 from app.needle.menu import Menu
 
 _NON_IDENT = re.compile(r"[^0-9a-zA-Z_]")

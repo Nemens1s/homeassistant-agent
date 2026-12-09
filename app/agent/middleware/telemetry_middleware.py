@@ -17,20 +17,15 @@ from app.telemetry.thinking import split_thinking
 
 _log = logging.getLogger("agent.telemetry")
 
-# 1-based step counter set by the agent loop (or left at default 0 when not set).
 current_step: contextvars.ContextVar[int] = contextvars.ContextVar(
     "gosling_step", default=0
 )
 
-# Set when the first chat step is a synthetic hit: "fast_path", or
-# "action_match" for the strict action matcher, "prefetch" for a pre-fetched
-# read. The invoke_agent gosling root
-# span reads it for gosling.path ("agent" when unset).
 first_step_path: contextvars.ContextVar[str] = contextvars.ContextVar(
     "gosling_first_step_path", default="agent"
 )
 
-_MAX_RESULT_BYTES = 64 * 1024  # 64 KB cap for GOSLING_TOOL_RESULT
+_MAX_RESULT_BYTES = 64 * 1024
 
 
 def synthetic_path(model_name) -> str:
@@ -78,14 +73,10 @@ class TelemetryMiddleware(AgentMiddleware):
         super().__init__()
         self._tracer = tracer
 
-    # ------------------------------------------------------------------
-    # Model call
-    # ------------------------------------------------------------------
 
     async def awrap_model_call(self, request, handler):
         span_name = "chat"
         with self._tracer.start_as_current_span(span_name) as span:
-            # --- pre-call attributes ---
             _safe_set(span, C.GOSLING_TOOLS_OFFERED, lambda: json.dumps(
                 [t.name for t in request.tools]
             ))
@@ -94,7 +85,6 @@ class TelemetryMiddleware(AgentMiddleware):
 
             result = await handler(request)
 
-            # --- post-call attributes ---
             ai_msg = _extract_ai_message(result)
             if ai_msg is not None:
                 _safe_set(span, C.GEN_AI_RESPONSE_MODEL, lambda: ai_msg.response_metadata.get("model_name"))
@@ -102,7 +92,6 @@ class TelemetryMiddleware(AgentMiddleware):
                 _safe_set(span, C.GOSLING_FAST_PATH, lambda: is_fast_path)
                 is_templated = bool(ai_msg.response_metadata.get("templated_reply", False))
                 _safe_set(span, C.GOSLING_TEMPLATED_REPLY, lambda: is_templated)
-                # Propagate a synthetic hit to the root span via contextvar (step 1 only).
                 if is_fast_path and current_step.get() == 1:
                     first_step_path.set(synthetic_path(ai_msg.response_metadata.get("model_name")))
                 _safe_set_thinking_content(span, ai_msg)
@@ -154,9 +143,6 @@ class TelemetryMiddleware(AgentMiddleware):
 
         return result
 
-    # ------------------------------------------------------------------
-    # Tool call
-    # ------------------------------------------------------------------
 
     async def awrap_tool_call(self, request, handler):
         tool_name = ""
@@ -167,7 +153,6 @@ class TelemetryMiddleware(AgentMiddleware):
 
         span_name = f"execute_tool {tool_name}" if tool_name else "execute_tool"
         with self._tracer.start_as_current_span(span_name) as span:
-            # --- pre-call attributes ---
             _safe_set(span, C.GEN_AI_TOOL_NAME, lambda: request.tool_call["name"])
             _safe_set(span, C.GEN_AI_TOOL_CALL_ID, lambda: request.tool_call["id"])
             _safe_set(span, C.GOSLING_TOOL_ARGS, lambda: json.dumps(
@@ -176,7 +161,6 @@ class TelemetryMiddleware(AgentMiddleware):
 
             result = await handler(request)
 
-            # --- post-call attributes from JSON envelope ---
             _safe_set(span, C.GOSLING_TOOL_RESULT, lambda: _cap_content(result.content))
             _safe_set(span, C.GOSLING_TOOL_STATUS, lambda: _parse_status(result.content))
             _safe_set(span, C.GOSLING_TOOL_ERROR_CODE, lambda: _parse_error_code(result.content))
@@ -184,9 +168,6 @@ class TelemetryMiddleware(AgentMiddleware):
         return result
 
 
-# ------------------------------------------------------------------
-# Private helpers
-# ------------------------------------------------------------------
 
 def _safe_set_thinking_content(span, ai_msg) -> None:
     """Split thinking/content and set span attributes; swallows any exception."""

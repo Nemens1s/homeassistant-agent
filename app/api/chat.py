@@ -40,7 +40,6 @@ log = logging.getLogger("agent")
 
 router = APIRouter()
 
-# Request context is optional: past this, the turn goes on without it.
 _CONTEXT_TIMEOUT_S = 1.5
 
 
@@ -66,12 +65,8 @@ class ChatRequest(BaseModel):
 class ChatResponse(BaseModel):
     reply: str
     request_id: str | None = None
-    # Language layer: the language the reply is in, and the English
-    # text the agent actually produced. reply_en is None when nothing was
-    # translated. Gosling ignores unknown fields, so this is additive.
     language: str | None = None
     reply_en: str | None = None
-    # True when answered without the LLM (command or degraded mode); the reply is English.
     degraded: bool = False
 
 
@@ -87,8 +82,6 @@ def _set_span(span, **attributes) -> None:
         pass
 
 
-# Shown when the agent fails for a reason other than an LLM outage (a bug).
-# Assist speaks it instead of playing a generic error tone.
 _INTERNAL_ERROR = "Sorry, something went wrong on my side. Please try again."
 
 
@@ -150,13 +143,10 @@ class ChatTurn:
             )
             self._language.remember_language(self._req.thread_id, self.hassil.language)
         else:
-            # resolve_context() runs first: the speaker is the language prior.
             self.inbound = await self._language.inbound(
                 self._req.message, self._req.thread_id, self.facts.person_entity_id
             )
         set_language_attributes(self._span, self._language, self.inbound)
-        # gosling.input.text is the English text the agent saw; the original
-        # lives under gosling.lang.original_text.
         _set_span(self._span, **{
             C.GOSLING_INPUT_TEXT: self.inbound.english_text,
             C.GOSLING_ENDPOINT: self._endpoint,
@@ -170,13 +160,9 @@ class ChatTurn:
         matcher = getattr(self._state, "hassil", None)
         if matcher is None:
             return False
-        # The same predicate decides whether the agent carries the middleware
-        # that runs a matched call.
         if not hassil_runs(self._state.settings, getattr(self._state, "enabled_tools", None)):
             return False
         try:
-            # Matching costs tens of milliseconds on a long miss; keep it off
-            # the event loop.
             self.hassil = await asyncio.to_thread(
                 matcher.match, self._req.message,
                 area_id=self.facts.area_id, area_name=self.facts.area_name,
@@ -261,8 +247,6 @@ class ChatTurn:
             llm_health.mark_down(exc)
         agent = self._state.agent
         thread_id = self._req.thread_id
-        # An action may already have run before the model call that failed;
-        # re-running the same text through the router could fire it twice.
         if await ran_action_this_turn(agent, thread_id):
             text = ("I started on that, but my language model went offline before I "
                     "could finish. Check the result before trying again. "
@@ -350,11 +334,6 @@ async def chat_stream(req: ChatRequest, request: Request) -> StreamingResponse:
     async def sse() -> AsyncIterator[str]:
         outcome = "ok"
         span = tracer.start_span(C.SPAN_INVOKE_AGENT)
-        # Make the root span CURRENT across the whole stream: child spans
-        # created inside the agent graph (chat, execute_tool,
-        # fast_path.classify) must parent onto it and share its trace_id.
-        # Without this they become orphan traces → phantom empty `requests`
-        # rows. Keep the manual .end() in `finally` (end_on_exit=False).
         try:
             with trace.use_span(span, end_on_exit=False):
                 turn = ChatTurn(state, req, span, "/api/chat/stream", req.channel or "ui")
@@ -366,7 +345,6 @@ async def chat_stream(req: ChatRequest, request: Request) -> StreamingResponse:
 
                 await turn.resolve_context()
                 english = await turn.translate_in()
-                # Fast path is handled transparently by FastPathMiddleware inside the agent.
                 async for event in stream_events(
                     state.agent,
                     english,
@@ -376,9 +354,6 @@ async def chat_stream(req: ChatRequest, request: Request) -> StreamingResponse:
                 ):
                     kind = event.get("type")
                     if kind == "done":
-                        # Tokens streamed in English (they cannot be
-                        # translated incrementally); `done` carries the
-                        # native reply the frontend swaps in.
                         reply, reply_en = await turn.finish(event.get("reply", ""))
                         yield _sse({
                             **event,
@@ -391,8 +366,6 @@ async def chat_stream(req: ChatRequest, request: Request) -> StreamingResponse:
                         outcome = "error"
                         yield _sse({**event, "request_id": turn.request_id})
                     elif kind == "llm_unavailable":
-                        # Partial tokens already sent are overwritten by
-                        # the frontend with the `done` text.
                         outcome = "llm_unavailable"
                         reply = await turn.after_outage(ConnectionError(event.get("error", "")))
                         for frame in _reply_frames(reply, turn.request_id):
@@ -403,8 +376,6 @@ async def chat_stream(req: ChatRequest, request: Request) -> StreamingResponse:
         except GeneratorExit:
             outcome = "cancelled"
         except Exception:
-            # End the stream with an explanation instead of cutting it: the
-            # browser would only show a network error.
             log.exception("chat/stream: agent run failed")
             await close_dangling_turn(state.agent, req.thread_id)
             outcome = "error"

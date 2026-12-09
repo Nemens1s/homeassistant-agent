@@ -50,25 +50,14 @@ from app.tools.helpers.timegrammar import parse_deferred_time
 log = logging.getLogger("prefetch")
 
 PREFETCH_PREFIX = conventions.PREFETCH_PREFIX
-# The "model" of the synthetic response; telemetry counts the path by it.
 PREFETCH_MODEL = conventions.PREFETCH_MODEL
 
-# Domain and object id of at least two characters each, so "a.m" and "u.s"
-# are not entity_ids.
 _ENTITY_ID = re.compile(r"\b[a-z_]{2,}\.[a-z0-9_]{2,}\b")
 
-# A question starts with a question word. A trailing "?" alone is not
-# enough: voice STT adds one to commands ("Start the vacuum?").
 _QUESTION_START = re.compile(
     r"^(what|whats|which|who|whos|where|wheres|how|is|are|was|were|do|does|did|"
     r"any|have|has)\b")
 
-# The pre-fetch's own triggers. NOT tool_router's keywords: those decide
-# availability and are generous on purpose ("wind" in "window" just adds a
-# schema). Here a hit is a choice, so every pattern is word-bounded and
-# narrow. Each tool takes no arguments, so a hit is enough to run it.
-# Every trigger must also be a tool_router keyword of its tool, or the
-# tool is not on the subsetted menu (tests/test_deterministic_evals.py).
 _KEYWORD_TRIGGERS: dict[str, re.Pattern] = {
     "get_weather": re.compile(
         r"\b(weather|forecast|raining|rain|snowing|snow|sunny|windy|"
@@ -82,43 +71,29 @@ _KEYWORD_TRIGGERS: dict[str, re.Pattern] = {
         r"|^is (?!the\b|it\b|there\b)\w+ (at )?(home|away)\b"),
     "get_vacuum_state": re.compile(r"\b(vacuum|roborock|roomba|robot vacuum)\b"),
     "get_error_log": re.compile(r"\b(errors?|error log|warnings)\b"),
-    # Not "reminders": the deferral guard ("remind\w*") stops it first.
     "list_scheduled": re.compile(r"\b(my notes|scheduled|pending (tasks|notes))\b"),
     "list_actions": re.compile(
         r"\bwhat (actions|can you (do|run|trigger))\b|\b(list|which) actions\b"),
 }
 
-# A question that needs arguments the pre-fetch does not fill (a time range,
-# the logbook, automations): no pre-fetch at all, the model picks. Not
-# "today": "what's the weather today?" is a zero-argument read.
 _NEEDS_ARGS = re.compile(
     r"\b(history|trend|yesterday|last (hour|night|week|month|\d+)|"
     r"past|since|ago|happened|logbook|graph|chart|automations?|routines?)\b")
 
-# Room questions. Only explicit inventory phrasing: "what's the temperature
-# in the kitchen" is a state question, list_devices cannot answer it.
 _DEVICES_IN = re.compile(
     r"\bwhat('s| is| do i have) in\b|\b(what|which) devices\b|\bdevices (are )?in\b")
-# The whole-home inventory: the only list_devices call without an area.
 _ALL_DEVICES = re.compile(r"^(what|which) devices (do i have|are there)\b")
-# The room the request came from.
 _HERE = re.compile(r"\b(in here|this room)\b")
 _ROOM_LIST = re.compile(
     r"\b(what|which) (rooms|areas)\b|\blist (the |my |all )?(rooms|areas)\b"
     r"|\bhow many (rooms|areas)\b|\ball (rooms|areas)\b")
 
-# D5: a plain reminder. Only "remind me ..." with no entity_id and no
-# second step: a sequence ("then", "also") is the model's job.
 _REMIND_ME = re.compile(r"^(please )?remind me\b")
 _SEQUENCE = re.compile(r"\b(then|also|after that)\b")
 _TOMORROW = re.compile(r"\btomorrow\b")
 
-# The synthetic call id is replayed to the model on the phrasing call;
-# 24 hex chars keep it at 33, under OpenAI's 40-char tool_call id limit.
 _ID_HEX_CHARS = 24
 
-# The existence check runs before the first model call; never let a slow HA
-# hold the request (the REST client's own timeout is far longer).
 _LOOKUP_TIMEOUT_S = 2.0
 
 
@@ -126,7 +101,7 @@ _LOOKUP_TIMEOUT_S = 2.0
 class PreFetch:
     tool: str
     args: dict
-    rule: str  # entity_id | room | keyword | reminder
+    rule: str
 
 
 @dataclass(frozen=True)
@@ -135,7 +110,7 @@ class _Parsed:
     text: str
     masked: str
     candidates: frozenset[str]
-    eligible: bool  # passed the cheap gates
+    eligible: bool
 
     @property
     def wants_areas(self) -> bool:
@@ -182,20 +157,20 @@ def _keyword_tools(masked: str) -> set[str]:
 def _room_prefetch(parsed: _Parsed, hits: set[str], available, areas,
                    request_area: str | None) -> PreFetch | None:
     if hits or "list_devices" not in available:
-        return None  # "what's in the vacuum's bin" — not an inventory
+        return None
     if _HERE.search(parsed.masked):
         if request_area:
             return PreFetch("list_devices", {"area": request_area}, "room")
         return None
     if areas is None:
-        return None  # registry unreadable: no guessing
+        return None
     area = named_area(parsed.text, areas)
     if area is not None:
         name = area.get("name") or area.get("area_id")
         return PreFetch("list_devices", {"area": name}, "room")
     if _ALL_DEVICES.match(parsed.masked):
         return PreFetch("list_devices", {}, "room")
-    return None  # "what's in the fridge?" — not a room
+    return None
 
 
 def _wants_reminder(parsed: _Parsed, available) -> bool:
@@ -229,7 +204,6 @@ def _decide(parsed: _Parsed, available, areas, known_entity_ids,
         return None
     hits = _keyword_tools(parsed.masked)
 
-    # D1: exactly one entity_id, and it exists.
     if len(parsed.candidates) == 1:
         eid = next(iter(parsed.candidates))
         if known_entity_ids is not None and eid in known_entity_ids:
@@ -237,7 +211,6 @@ def _decide(parsed: _Parsed, available, areas, known_entity_ids,
                 return PreFetch("get_entity_state", {"entity_id": eid}, "entity_id")
             return None
 
-    # D10: a room question.
     if parsed.wants_areas:
         return _room_prefetch(parsed, hits, available, areas, request_area)
     if _ROOM_LIST.search(parsed.masked):
@@ -245,7 +218,6 @@ def _decide(parsed: _Parsed, available, areas, known_entity_ids,
             return None
         return PreFetch("get_areas", {}, "room")
 
-    # D2: one zero-argument tool by keyword.
     if len(hits) != 1:
         return None
     tool = next(iter(hits))
@@ -293,7 +265,6 @@ class PreFetchMiddleware(AgentMiddleware):
         self._rest = rest
         self._ws = ws
         self._timeout_s = lookup_timeout_s
-        # None = no reminder rule (time notes off, or no ACTION tier to fire them).
         self._clock_entity = clock_entity
 
     async def _now(self) -> datetime | None:
@@ -321,7 +292,6 @@ class PreFetchMiddleware(AgentMiddleware):
         return {entity_id}
 
     async def _areas(self) -> list[dict] | None:
-        # A (re)connecting socket would make the lookup wait out its timeout.
         if not ws_is_ready(self._ws):
             return None
         try:
@@ -336,8 +306,6 @@ class PreFetchMiddleware(AgentMiddleware):
         only for what the rule that can still fire needs."""
         parsed = parse(text)
         if self._clock_entity and _wants_reminder(parsed, available):
-            # The clock is read only for "tomorrow"; any other time is
-            # relative to whenever schedule_at_time reads it.
             reminder = _reminder_prefetch(parsed, None)
             if reminder is None and _TOMORROW.search(parsed.masked):
                 reminder = _reminder_prefetch(parsed, await self._now())
@@ -371,8 +339,6 @@ class PreFetchMiddleware(AgentMiddleware):
     async def awrap_model_call(self, request, handler):
         messages = request.messages
         last = messages[-1] if messages else None
-        # First step of a run only; the step after the pre-fetch is an
-        # ordinary model call with the tool result in context.
         if not isinstance(last, HumanMessage) or opted_out(request):
             return await handler(request)
         available = set()

@@ -150,7 +150,6 @@ async def test_loop_guard_is_per_thread():
     cfg_a = {"configurable": {"thread_id": "a"}}
     cfg_b = {"configurable": {"thread_id": "b"}}
     first = json.loads(await tool.ainvoke({"entity_id": "light.kitchen"}, config=cfg_a))
-    # identical call on a DIFFERENT thread must not be flagged
     other = json.loads(await tool.ainvoke({"entity_id": "light.kitchen"}, config=cfg_b))
     repeat = json.loads(await tool.ainvoke({"entity_id": "light.kitchen"}, config=cfg_a))
     assert first["status"] == "ok"
@@ -299,7 +298,7 @@ async def test_action_blocked_when_ai_switch_off():
     out = json.loads(await tool.ainvoke({"entity_id": "automation.ai_x"}))
     assert out["status"] == "error"
     assert out["error"]["code"] == "ai_disabled"
-    assert ran["v"] is False  # handler never ran
+    assert ran["v"] is False
 
 
 async def test_action_blocked_when_switch_unavailable():
@@ -326,14 +325,13 @@ async def test_gate_skipped_when_switch_setting_empty():
 
     tool = _gate_tool(handler, _GateRest(switch_state="off"), switch="")
     out = json.loads(await tool.ainvoke({"entity_id": "automation.ai_x"}))
-    assert out["status"] == "ok"  # gate disabled → off switch ignored
+    assert out["status"] == "ok"
 
 
 async def test_read_tier_bypasses_gate():
     async def handler(params, ctx):
         return ToolResult.ok("read")
 
-    # READ-tier tool: gate check must be skipped even when rest.get_state raises
     from app.config import Settings
     ctx = ToolContext(
         settings=Settings(_env_file=None, ai_actions_switch="input_boolean.ai_triggered_actions"),
@@ -342,7 +340,7 @@ async def test_read_tier_bypasses_gate():
                           tier=Tier.READ, handler=handler)
     tool = to_structured_tool(defn, ctx, LoopGuard())
     out = json.loads(await tool.ainvoke({"entity_id": "light.kitchen"}))
-    assert out["status"] == "ok"  # gate not evaluated for READ tier
+    assert out["status"] == "ok"
 
 
 async def test_gated_refusal_is_audited():

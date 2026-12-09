@@ -46,7 +46,7 @@ class CommandRouter:
         self._ctx = ctx
         self._enabled = enabled
         self._llm_health = llm_health
-        self._fast_path = fast_path  # (backend, menu_provider) or None
+        self._fast_path = fast_path
         self._fp_health = fp_health
 
     @staticmethod
@@ -83,7 +83,6 @@ class CommandRouter:
         return await cmd_help(arg, runner, self._llm_health)
 
     async def _fallback(self, text: str, runner) -> str:
-        # A request about later must never run now (same rule as the fast path).
         if has_deferral_cue(text):
             return DEFERRAL_REPLY
         fast = await self._try_fast_path(text, runner)

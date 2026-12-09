@@ -29,17 +29,12 @@ from dataclasses import dataclass, field
 from app.constants import INTENT_MARKER
 
 _PLACEHOLDER_RE = re.compile(r"^\{(\w+)\}$")
-# The marker, the intent name, then key=value pairs up to the first word
-# without "=" (HA folds a multi-line description into one line).
 _CLAUSE_RE = re.compile(
     re.escape(INTENT_MARKER) + r"\s*(Hass\w+)((?:\s+[\w-]+=\S+)*)"
 )
 _PAIR_RE = re.compile(r"([\w-]+)=(\S+)")
-# Sentence punctuation after a value ("room={area}.") is not part of it.
 _TRAILING_PUNCTUATION = ".,;:!?"
 _SLOT_NAME_RE = re.compile(r"^\w+$")
-# What strip_intent_clauses removes: the marker and its whole clause, even a
-# malformed one (no Hass… name), so none of it reaches Needle.
 _STRIP_RE = re.compile(re.escape(INTENT_MARKER) + r"\s*\S*((?:\s+[\w-]+=\S+)*)")
 
 
@@ -50,8 +45,6 @@ class MappingRule:
     domain: str | None = None
     name: str | None = None
     params: dict = field(default_factory=dict)
-    # Why this rule may not fire ("" = it may). Such a rule still counts when
-    # deciding whether a match is ambiguous.
     problem: str = ""
 
 
@@ -90,7 +83,6 @@ def parse_intent_clauses(description: str, action: str) -> list[MappingRule]:
         rules.append(MappingRule(intent=clause.group(1), action=action, domain=domain,
                                  name=name, params=params, problem=problem))
     if found < description.count(INTENT_MARKER):
-        # No intent name: it can never match (intent ""), but it is reported.
         rules.append(MappingRule(intent="", action=action,
                                  problem=f"an {INTENT_MARKER} clause without a Hass… intent name"))
     return rules
@@ -158,9 +150,6 @@ def _applies(rule: MappingRule, intent: str, slots: dict, entity_areas: dict) ->
         return False
     if rule.name is not None and slots.get("name") != rule.name:
         return False
-    # A room the sentence names must not be dropped: a rule that passes no
-    # {area} on applies only when its named entity is in that room ("the
-    # bedroom fan in the kitchen" is not the bedroom fan).
     area = slots.get("area")
     if area is not None and not _uses_slot(rule, "area"):
         if rule.name is None or entity_areas.get(rule.name) != area:

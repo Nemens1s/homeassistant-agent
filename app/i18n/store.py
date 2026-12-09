@@ -148,7 +148,6 @@ def apply_overlay(turns: list[dict], rows: list[dict]) -> list[dict]:
                     break
             if index is not None:
                 pending = remaining[index]
-                # Rows before the match belong to turns the history cap dropped.
                 remaining = remaining[index + 1:]
                 result.append({"role": "user", "text": pending["original_text"]})
                 continue

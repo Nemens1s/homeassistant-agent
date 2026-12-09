@@ -10,12 +10,9 @@ class Params(BaseModel):
     )
 
 
-# Always returned when present; up to _MAX_EXTRA_ATTRIBUTES others follow.
 _KEPT_ATTRIBUTES = ("friendly_name", "unit_of_measurement", "device_class")
 _MAX_EXTRA_ATTRIBUTES = 12
 _MAX_LIST_ITEMS = 5
-# Lists the model may need in full (select options, group members, sources),
-# kept up to this length.
 _FULL_LIST_KEYS = ("options", "entity_id", "source_list", "effect_list")
 _MAX_FULL_LIST_ITEMS = 50
 
@@ -48,9 +45,6 @@ def cap_attributes(attributes: dict) -> tuple[dict, bool]:
     for key in _KEPT_ATTRIBUTES:
         if key in attributes:
             capped[key] = attributes[key]
-    # HA lists capabilities (hvac_modes, fan_modes, ...) before live values
-    # (hvac_action, preset_mode, ...); live values are scalars, so they get
-    # the slots first and lists/dicts take whatever is left.
     scalars = []
     containers = []
     for key, value in attributes.items():

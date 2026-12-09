@@ -50,7 +50,7 @@ def test_ws_url_direct():
 def test_fast_path_defaults_are_off_and_safe():
     s = Settings(_env_file=None)
     assert s.fast_path_enabled is False
-    assert s.fast_path_confidence_threshold == 0.0  # trust-the-call (tuned weights have no confidence)
+    assert s.fast_path_confidence_threshold == 0.0
     assert s.fast_path_url == ""
 
 
@@ -102,7 +102,7 @@ def test_old_options_json_with_dead_keys_still_loads(tmp_path, monkeypatch):
     opts.write_text(json.dumps({"otlp_endpoint": "", "telemetry_retention_days": 0,
                                 "needle_menu_ttl_s": 60}))
     monkeypatch.setattr("app.config.OPTIONS_FILE", opts)
-    load_settings()  # must not raise
+    load_settings()
 
 
 def test_shipped_addon_options_allow_actions_off_by_default():
@@ -179,8 +179,6 @@ def test_visible_addon_options_are_minimal():
     }
     for key in cfg["schema"]:
         if key not in cfg["options"]:
-            # The Supervisor rejects a save that lacks a schema key unless it
-            # is optional: "type?", or for a list the item type ["type?"].
             schema = cfg["schema"][key]
             if isinstance(schema, list):
                 schema = schema[0]

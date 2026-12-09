@@ -13,7 +13,6 @@ AREAS = [
     {"area_id": "kitchen", "name": "Кухня", "aliases": []},
 ]
 
-# Shaped like config/entity_registry/list: no aliases key.
 ENTITIES = [
     {"entity_id": "light.concorde", "name": None, "original_name": "Concorde"},
     {"entity_id": "vacuum.robot", "name": None, "original_name": "Vacuum"},
@@ -24,7 +23,6 @@ ENTITIES = [
     {"entity_id": "sensor.stateless", "name": None, "original_name": "Temperature"},
 ]
 
-# Shaped like config/entity_registry/get_entries.
 EXTENDED = {
     "light.concorde": {"entity_id": "light.concorde", "aliases": ["Konkord"]},
     "vacuum.robot": {"entity_id": "vacuum.robot", "aliases": []},
@@ -93,7 +91,6 @@ def test_a_name_inside_an_entity_id_is_not_masked(glossary):
 def test_one_word_entity_names_need_an_alias(glossary):
     protected = glossary.protect("Welcome home, the sun is up", languages=["en"])
     assert protected.hits == []
-    # Concorde is one word too, but it has an alias, so someone wants it named.
     assert glossary.protect("Concorde", languages=["en"]).hits == ["light.concorde"]
 
 
@@ -101,7 +98,6 @@ def test_the_agent_gets_the_ha_name_not_an_alias():
     areas = [{"area_id": "kitchen", "name": "Küche", "aliases": ["Kitchen"]}]
     g = build_glossary(areas, [], [], ["en", "de", "fr"])
     protected = g.protect("in der Küche")
-    # resolve_area matches only the HA name.
     assert g.restore(protected.text, protected, "en") == "in der Küche"
 
 
@@ -232,8 +228,6 @@ def test_malformed_registry_rows_are_skipped():
 
 
 def test_placeholder_format_is_bracketed():
-    # NLLB's sentencepiece vocabulary has no ⟦ or ⟧: they tokenize to <unk>
-    # and the placeholder cannot survive translation.
     from app.i18n.glossary import PLACEHOLDER_RE, placeholder
 
     assert placeholder(1) == "[E1]"

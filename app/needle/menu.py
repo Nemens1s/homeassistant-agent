@@ -20,11 +20,11 @@ from app.intents.mapping import parse_intent_clauses, strip_intent_clauses
 class MenuItem:
     entity_id: str
     name: str
-    description: str = ""  # optional; Needle matches on name + description
+    description: str = ""
     parameters: dict = field(default_factory=dict)
-    exact_match: bool = False  # description carries the EXACT-MATCH flag
-    intents: tuple = ()  # MappingRules from the description's INTENT: clauses
-    enabled: bool = True  # False: an automation turned off in HA
+    exact_match: bool = False
+    intents: tuple = ()
+    enabled: bool = True
 
 
 @dataclass(frozen=True)
@@ -45,7 +45,6 @@ def _by_id(item: MenuItem) -> str:
 
 
 
-# Whole word, uppercase only: prose that mentions "an exact match" never opts in.
 _EXACT_MATCH = re.compile(r"(?<![\w-])" + re.escape(EXACT_MATCH_MARKER) + r"(?![\w-])")
 
 
@@ -61,8 +60,6 @@ def fast_path_opt_in(ha_description: str) -> bool:
 
 
 def needle_description(ha_description: str) -> str:
-    # The EXACT-MATCH flag and INTENT: clauses are for the agent, never part
-    # of Needle's phrases.
     text = strip_intent_clauses(_EXACT_MATCH.sub("", ha_description))
     for marker in FAST_PATH_MARKERS:
         if marker in text:
@@ -102,8 +99,6 @@ def fields_to_parameters(fields: dict) -> dict:
     return out
 
 
-# Each fetcher returns (description, parameters), or None when HA could not be
-# read — the caller then keeps the last known values instead of blanking them.
 
 async def _no_meta() -> None:
     return None
@@ -144,17 +139,14 @@ class MenuProvider:
                  exclude: tuple[str, ...] = (), opt_in=fast_path_opt_in,
                  skip_disabled: bool = False):
         self._rest = rest
-        self._opt_in = opt_in  # description -> bool: which actions make the menu
-        self._skip_disabled = skip_disabled  # drop automations that are off
+        self._opt_in = opt_in
+        self._skip_disabled = skip_disabled
         self._ws = ws
         self._ttl_s = ttl_s
         self._prefixes = tuple(prefixes)
-        self._exclude = frozenset(exclude)  # e.g. the notify script: notify_user only
+        self._exclude = frozenset(exclude)
         self._cached: Menu | None = None
         self._fetched_at = 0.0
-        # entity_id → last successfully read description / parameters. Re-read on
-        # every refresh so edited script fields (e.g. a new room option) reach
-        # Needle without an agent restart; kept when a read fails.
         self._desc_cache: dict[str, str] = {}
         self._params_cache: dict[str, dict] = {}
 

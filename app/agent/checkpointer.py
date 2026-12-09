@@ -30,7 +30,7 @@ async def open_checkpointer(settings: Settings):
         yield BoundedMemorySaver()
         return
 
-    from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver  # optional dep
+    from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
     log.info("using durable checkpointer at %s", path)
     async with AsyncSqliteSaver.from_conn_string(path) as saver:

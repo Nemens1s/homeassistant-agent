@@ -76,9 +76,6 @@ class SqliteSpanExporter(SpanExporter):
     def __init__(self, conn: sqlite3.Connection) -> None:
         self._conn = conn
 
-    # ------------------------------------------------------------------
-    # SpanExporter interface
-    # ------------------------------------------------------------------
 
     def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
         try:
@@ -89,15 +86,10 @@ class SqliteSpanExporter(SpanExporter):
         return SpanExportResult.SUCCESS
 
     def shutdown(self) -> None:
-        pass  # connection lifecycle is managed by the caller
+        pass
 
-    # ------------------------------------------------------------------
-    # Internal
-    # ------------------------------------------------------------------
 
     def _export_batch(self, spans: Sequence[ReadableSpan]) -> None:
-        # Sort so invoke_agent (root) spans come first within the batch.
-        # This avoids creating stubs when parent and children arrive together.
         def sort_key(span: ReadableSpan) -> int:
             if span.name == c.SPAN_INVOKE_AGENT:
                 return 0
@@ -126,7 +118,6 @@ class SqliteSpanExporter(SpanExporter):
         elif name.startswith(c.SPAN_EXECUTE_TOOL + " ") or name == c.SPAN_EXECUTE_TOOL:
             self._ensure_request_stub(span)
             self._write_tool_call(span)
-        # Unknown span names are silently ignored (no mapping defined)
 
     def _trace_id(self, span: ReadableSpan) -> str:
         return format(span.context.trace_id, "032x")
@@ -186,27 +177,22 @@ class SqliteSpanExporter(SpanExporter):
                 trace_id,
                 ts_start,
                 duration,
-                # channel is NOT NULL in the schema; fall back to empty string
                 _attr(span, c.GOSLING_CHANNEL) or "",
                 _attr(span, c.GOSLING_ENDPOINT),
                 _attr(span, c.GOSLING_DEVICE_ID),
-                # thread_id from the OTel GenAI conversation id
                 _attr(span, c.GEN_AI_CONVERSATION_ID),
-                # input_text is NOT NULL
                 _attr(span, c.GOSLING_INPUT_TEXT) or "",
                 _attr(span, c.GOSLING_OUTPUT_TEXT),
-                # path is NOT NULL
                 _attr(span, c.GOSLING_PATH) or "",
-                # outcome is NOT NULL
                 _attr(span, c.GOSLING_OUTCOME) or "",
-                None,  # error: no dedicated convention key; use None
+                None,
                 _attr(span, c.GEN_AI_REQUEST_MODEL),
                 _attr(span, c.GOSLING_LLM_PROVIDER),
                 _attr(span, c.GOSLING_APP_VERSION),
                 _attr(span, c.GOSLING_MAX_TIER),
                 _attr(span, c.GOSLING_PROMPT_HASH),
                 _attr(span, c.GOSLING_TOOLSET_HASH),
-                None,  # steps: not stored in span attributes
+                None,
                 _attr(span, c.GOSLING_TTFT_MS),
             ),
         )
@@ -242,7 +228,6 @@ class SqliteSpanExporter(SpanExporter):
                 _attr(span, c.GOSLING_STEP) or 0,
                 ts_start,
                 duration,
-                # model_calls.model is the RESPONSE model (per design doc chat span)
                 _attr(span, c.GEN_AI_RESPONSE_MODEL),
                 _bool_to_int(fast_path_val) if fast_path_val is not None else 0,
                 _attr(span, c.GOSLING_TOOLS_OFFERED) or "[]",
@@ -280,7 +265,6 @@ class SqliteSpanExporter(SpanExporter):
             (
                 span_id,
                 trace_id,
-                # seq: no convention key; use 0 as placeholder
                 0,
                 _attr(span, c.GEN_AI_TOOL_NAME) or "",
                 _attr(span, c.GEN_AI_TOOL_CALL_ID),
@@ -294,7 +278,6 @@ class SqliteSpanExporter(SpanExporter):
         self._conn.commit()
 
     def _write_fast_path_decision(self, span: ReadableSpan) -> None:
-        # fast_path_decisions PK is request_id (trace_id)
         trace_id = self._trace_id(span)
         duration = _duration_ms(span.start_time, span.end_time) if span.end_time else None
 

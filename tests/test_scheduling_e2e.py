@@ -82,7 +82,7 @@ async def test_scheduled_stop_runs_without_model_at_fire_time(monkeypatch):
         "entity_id": VACUUM, "from_state": {"state": "docked"}, "to_state": {"state": "cleaning"},
     }}})
 
-    assert model.calls == 2  # no model call when the task fired
+    assert model.calls == 2
     assert ("script", "ai_action_stop_vacuum", {}) in rest.calls
     note = store.list_recent()[0]
     assert (note.status, note.outcome) == ("fired", "done")

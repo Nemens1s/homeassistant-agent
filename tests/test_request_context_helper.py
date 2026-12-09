@@ -102,7 +102,6 @@ async def test_resolve_request_facts_combines_and_tolerates_none_ids():
     assert facts == RequestFacts("living_room", "Living Room", "Alice", "person.alice")
 
 
-# --- room matching (fast path) ---
 
 from app.tools.helpers.request_context import names_a_room, room_terms  # noqa: E402
 
@@ -130,8 +129,6 @@ def test_names_a_room_tolerates_hyphen_and_possessive():
 
 
 def test_names_a_room_errs_toward_named():
-    # A missed room name overrides to the satellite's room (wrong-room action);
-    # a false hit only keeps the classifier's room (today's behaviour).
     terms = room_terms(_AREAS, [])
     assert names_a_room("light in the hallway", terms)
     assert names_a_room("livingroom lights on", terms)

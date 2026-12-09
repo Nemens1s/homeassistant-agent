@@ -38,7 +38,7 @@ def test_openai_compat_forwards_sampling_params_via_extra_body():
     )
     llm = build_llm(s)
     assert isinstance(llm, ChatOpenAI)
-    assert llm.top_p == 0.9  # native OpenAI field
+    assert llm.top_p == 0.9
     assert llm.extra_body == {
         "min_p": 0.03, "top_k": 20, "repeat_penalty": 1.15,
         "chat_template_kwargs": {"enable_thinking": False},
@@ -68,7 +68,6 @@ def test_cloud_provider_never_sends_thinking_kwargs():
 
 
 def test_cloud_provider_omits_llamacpp_only_sampling_params():
-    # min_p/top_k/repeat_penalty are non-OpenAI params; strict cloud APIs 400 on them.
     s = Settings(
         _env_file=None,
         llm_provider="anthropic", llm_model="claude-haiku-4-5-20251001", api_key="sk-test",
@@ -76,7 +75,7 @@ def test_cloud_provider_omits_llamacpp_only_sampling_params():
     )
     llm = build_llm(s)
     assert isinstance(llm, ChatOpenAI)
-    assert llm.top_p == 0.9  # top_p is OpenAI-spec, still passed
+    assert llm.top_p == 0.9
     assert llm.extra_body is None
 
 
@@ -88,7 +87,7 @@ def test_openai_compat_provider_defaults_model_name_when_unset():
     )
     llm = build_llm(s)
     assert isinstance(llm, ChatOpenAI)
-    assert llm.model_name  # non-empty fallback
+    assert llm.model_name
 
 
 def test_openai_compatible_clients_fail_fast_and_retry_once():

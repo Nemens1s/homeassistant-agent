@@ -20,9 +20,6 @@ def _provider(conn):
     return tp
 
 
-# ---------------------------------------------------------------------------
-# Canonical test from the brief
-# ---------------------------------------------------------------------------
 
 def test_chat_span_maps_to_model_calls_row(tmp_path):
     conn = open_store(str(tmp_path / "t.sqlite"))
@@ -43,9 +40,6 @@ def test_chat_span_maps_to_model_calls_row(tmp_path):
     assert reqs == [("goodnight", "fast_path", "ok")]
 
 
-# ---------------------------------------------------------------------------
-# Root-only request
-# ---------------------------------------------------------------------------
 
 def test_root_span_maps_to_requests_row(tmp_path):
     conn = open_store(str(tmp_path / "t.sqlite"))
@@ -61,14 +55,7 @@ def test_root_span_maps_to_requests_row(tmp_path):
     assert reqs == [("hello", "agent", "ok", "ui")]
 
 
-# ---------------------------------------------------------------------------
-# Out-of-order export: child exported BEFORE parent request
 #
-# We simulate the real-world scenario where BatchSpanProcessor exports a chat
-# span in one batch and the parent invoke_agent span in a later batch.
-# We call exporter.export() directly with hand-crafted spans so we can control
-# the order.
-# ---------------------------------------------------------------------------
 
 def test_out_of_order_child_before_parent(tmp_path):
     """
@@ -86,16 +73,10 @@ def test_out_of_order_child_before_parent(tmp_path):
     conn = open_store(str(tmp_path / "t.sqlite"))
     exporter = SqliteSpanExporter(conn)
 
-    # Build trace/span ids manually so we control them
     tracer_provider = TracerProvider(resource=Resource.create({}))
     tracer = tracer_provider.get_tracer("ooo-test")
 
-    # We capture spans by recording them with a SimpleSpanProcessor that
-    # calls our exporter, but in a controlled order via two separate export()
-    # calls.
 
-    # Use real spans from a nested context so parent/child context is correct,
-    # but we intercept them before they are exported.
     captured = []
 
     class CapturingExporter:
@@ -120,7 +101,6 @@ def test_out_of_order_child_before_parent(tmp_path):
 
     tracer_provider.shutdown()
 
-    # captured[0] = chat span (ended first), captured[1] = root span
     assert len(captured) == 2
     chat_span = captured[0]
     root_span = captured[1]
@@ -129,15 +109,12 @@ def test_out_of_order_child_before_parent(tmp_path):
 
     from opentelemetry.sdk.trace.export import SpanExportResult
 
-    # Export child FIRST — this is the out-of-order scenario
     result1 = exporter.export([chat_span])
     assert result1 == SpanExportResult.SUCCESS
 
-    # Now export parent — stub must be promoted to full row
     result2 = exporter.export([root_span])
     assert result2 == SpanExportResult.SUCCESS
 
-    # Both rows must exist and carry correct values
     mc_rows = conn.execute(
         "SELECT step, tools_offered, fast_path FROM model_calls"
     ).fetchall()
@@ -148,17 +125,12 @@ def test_out_of_order_child_before_parent(tmp_path):
     ).fetchall()
     assert req_rows == [("out of order", "agent", "ok", "cli")]
 
-    # Verify stub was promoted: no NULL in required columns
     full = conn.execute(
         "SELECT input_text, path, outcome FROM requests"
     ).fetchone()
     assert full == ("out of order", "agent", "ok")
 
 
-# ---------------------------------------------------------------------------
-# Column mappings pinned: conversation_id → requests.thread_id,
-# response.model → model_calls.model
-# ---------------------------------------------------------------------------
 
 def test_conversation_id_and_response_model_mappings(tmp_path):
     conn = open_store(str(tmp_path / "t.sqlite"))
@@ -180,9 +152,6 @@ def test_conversation_id_and_response_model_mappings(tmp_path):
     assert model == ("qwen2.5:7b",)
 
 
-# ---------------------------------------------------------------------------
-# execute_tool span → tool_calls
-# ---------------------------------------------------------------------------
 
 def test_execute_tool_span_maps_to_tool_calls_row(tmp_path):
     conn = open_store(str(tmp_path / "t.sqlite"))
@@ -205,9 +174,6 @@ def test_execute_tool_span_maps_to_tool_calls_row(tmp_path):
     assert rows == [("get_state", "call_123", '{"entity_id": "light.office"}', "ok", '{"state": "on"}')]
 
 
-# ---------------------------------------------------------------------------
-# Tool result cap at 64 KB
-# ---------------------------------------------------------------------------
 
 def test_tool_result_capped_at_65536_chars(tmp_path):
     conn = open_store(str(tmp_path / "t.sqlite"))
@@ -227,9 +193,6 @@ def test_tool_result_capped_at_65536_chars(tmp_path):
     assert len(row[0]) == 65536
 
 
-# ---------------------------------------------------------------------------
-# fast_path.classify span → fast_path_decisions
-# ---------------------------------------------------------------------------
 
 def test_classify_span_maps_to_fast_path_decisions(tmp_path):
     conn = open_store(str(tmp_path / "t.sqlite"))

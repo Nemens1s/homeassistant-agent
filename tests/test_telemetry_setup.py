@@ -16,7 +16,7 @@ def test_empty_db_path_returns_none():
 
 def test_unwritable_db_disables_but_does_not_raise():
     s = Settings(_env_file=None, telemetry_enabled=True, telemetry_db_path="/does/not/exist/telemetry.sqlite")
-    provider = init_telemetry(s)   # logs once, returns None
+    provider = init_telemetry(s)
     assert provider is None
 
 

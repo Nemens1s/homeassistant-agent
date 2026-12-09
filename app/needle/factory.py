@@ -11,7 +11,7 @@ from app.tools import registry
 
 log = logging.getLogger("fast_path")
 
-_MENU_TTL_S = 60  # menu/grammar cache TTL
+_MENU_TTL_S = 60
 
 
 def build_fast_path_backend(cfg, rest, ctx):

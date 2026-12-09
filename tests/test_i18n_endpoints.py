@@ -153,7 +153,6 @@ def test_stream_done_is_unchanged_when_the_layer_is_off():
     assert done["language"] == "en"
 
 
-# --- history overlay --------------------------------------------------------
 class FakeStateAgent(FakeAgent):
     """Replays the English transcript the checkpointer would hold."""
 
@@ -260,8 +259,6 @@ def test_person_language_map_reaches_the_adapter_through_chat_turn(tmp_path, mon
             "message": "Licht", "context": {"device_id": "d1", "user_id": "u1"},
         })
 
-    # A one-word message in a new thread: lang-mt is unsure, so the
-    # speaker's language decides.
     assert mt.calls[0]["src"] == "auto"
     assert mt.calls[1]["src"] == "de"
     assert agent.seen == ["the light"]

@@ -67,9 +67,6 @@ async def test_load_skill_tool(skills_dir):
 
 
 def test_no_frontmatter_is_skipped(tmp_path):
-    # Skills are user-supplied, so a stray .md file with no frontmatter block
-    # is not a skill at all — it must not be silently exposed under its
-    # filename (replaces the old fallback-to-stem behavior).
     (tmp_path / "bare.md").write_text("# Just a body\n")
     assert list_skills(tmp_path) == []
     assert read_skill(tmp_path, "bare") is None

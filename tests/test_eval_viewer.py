@@ -158,8 +158,6 @@ def test_non_string_started_at_does_not_break_the_list(results):
 
 
 def test_http_rejects_foreign_host_header(server):
-    # DNS rebinding: a page on another domain resolving to 127.0.0.1 must not
-    # be able to read results.
     request = Request(server + "/api/runs", headers={"Host": "evil.example:8765"})
     with pytest.raises(HTTPError) as err:
         urlopen(request)

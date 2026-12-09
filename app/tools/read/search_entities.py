@@ -13,14 +13,11 @@ class Params(BaseModel):
     query: str = Field(description="Search term matched case-insensitively against entity_id and friendly name.")
 
 
-# Filler words that would otherwise substring-match half the home ("the" is in
-# "weather" and "thermostat").
 _STOP_WORDS = frozenset({
     "the", "a", "an", "of", "in", "on", "at", "is", "my", "our", "to", "for",
     "all", "and", "or", "with", "which", "what", "are", "any", "every",
 })
 
-# Default row cap for this tool; settings.max_rows stays the upper bound.
 _DEFAULT_CAP = 20
 
 _ENTITY_ID = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
@@ -43,7 +40,6 @@ def _query_words(query: str) -> list[str]:
 
 
 def _friendly_name(state: dict) -> str:
-    # The attribute can be present but null.
     return state.get("attributes", {}).get("friendly_name") or ""
 
 
@@ -103,7 +99,6 @@ async def handler(params: Params, ctx) -> ToolResult:
     query = params.query.strip().lower()
     words = _query_words(query)
     if not words:
-        # Only stop words / punctuation: there is nothing to search on.
         return ToolResult.error("invalid_params", "query has no search words; name the thing to find")
     states = await ctx.rest.list_states()
 
@@ -116,7 +111,6 @@ async def handler(params: Params, ctx) -> ToolResult:
     if not matches:
         matches = _rank(states, words)
 
-    # Cap before building rows: area/label lookups only for what is shown.
     cap = min(_DEFAULT_CAP, ctx.settings.max_rows)
     envelope = bound_rows(matches, max_rows=cap, hint="Use more specific words to see the rest.")
 
@@ -124,7 +118,6 @@ async def handler(params: Params, ctx) -> ToolResult:
     label_map: dict[str, list[str]] = {}
     if ws_ready(ctx):
         names = await area_names(ctx)
-        # include all categories: a matched diagnostic entity should still show its area
         by_area = await entity_area_ids(ctx, exclude_categories=())
         for eid, aid in by_area.items():
             area_map[eid] = names.get(aid, "")

@@ -99,12 +99,10 @@ async def stream_events(
                 for tc in msg.tool_calls:
                     yield {"type": "tool_call", "name": tc["name"], "args": tc["args"]}
 
-                # Providers that split reasoning out (ReasoningChatOpenAI) put it here.
                 thinking = msg.additional_kwargs.get("reasoning_content", "")
                 if thinking:
                     yield {"type": "thinking", "text": thinking}
 
-                # For llama.cpp and similar, reasoning is inlined as <think>…</think> in content.
                 if isinstance(msg.content, str) and msg.content:
                     for event in think_buf.feed(msg.content):
                         if event["type"] == "token":
@@ -129,8 +127,6 @@ async def stream_events(
         }
         return
     except Exception as exc:
-        # An unreachable LLM is not a crash: tell the endpoint, which answers
-        # in degraded mode. Anything else is a real bug and propagates.
         if not is_llm_outage(exc):
             raise
         yield {"type": "llm_unavailable", "error": str(exc) or type(exc).__name__}

@@ -14,3 +14,7 @@ analysis/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
+
+# Local-only agent notes
+.claude/PRIVATE_NOTES.md
+/scripts/llama_log_summary.py

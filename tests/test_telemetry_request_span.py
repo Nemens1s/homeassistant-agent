@@ -12,17 +12,7 @@ def test_chatresponse_has_optional_request_id():
     assert ChatResponse(reply="hi", request_id="abc").request_id == "abc"
 
 
-# ---------------------------------------------------------------------------
-# Endpoint-level test: /api/chat returns non-null request_id when telemetry
-# is enabled with a real temp DB.  We construct the app with a Settings that
-# points at a writable tmp file, install a FakeAgent on app.state, and assert
-# that the response JSON contains a non-null "request_id".
 #
-# OTel provider-override hygiene: init_telemetry calls trace.set_tracer_provider
-# which is a global mutation.  To avoid the "Overriding of current
-# TracerProvider is not allowed" warning we reset the global before AND after
-# this test via the `reset_otel_provider` fixture below.
-# ---------------------------------------------------------------------------
 
 
 def test_chat_returns_request_id_when_telemetry_enabled(tmp_path, reset_otel_provider):
@@ -57,10 +47,8 @@ def test_chat_returns_request_id_when_telemetry_enabled(tmp_path, reset_otel_pro
     body = resp.json()
     assert body["reply"] == "hello from agent"
     assert body["request_id"] is not None
-    # request_id should be a 32-hex-char trace ID
     assert len(body["request_id"]) == 32
     assert all(c in "0123456789abcdef" for c in body["request_id"])
-    # Real span => non-zero trace_id.
     assert int(body["request_id"], 16) != 0
 
 

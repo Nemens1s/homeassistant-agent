@@ -31,14 +31,9 @@ from app.intents.mapping import MappingRule, Resolved, resolve, slot_value
 
 log = logging.getLogger("agent.intents")
 
-# Slot lists the templates reference that this home does not fill.
 _EMPTY_LISTS = ("floor",)
-# A mis-heard name is corrected only when it is this close to a known one...
 FUZZY_CUTOFF = 0.85
-# ...and at least this long: short words ("all") sit close to short names
-# ("Hall") and are ordinary words, not mis-heard names.
 _MIN_CORRECTED_LENGTH = 5
-# Slots whose unmatched text the correction may replace.
 _CORRECTABLE_SLOTS = ("area", "name")
 
 
@@ -53,8 +48,6 @@ class HassilMatch:
     params: dict
     name: str = ""
 
-    # The English sentence the agent's history stores: the user's own words
-    # for an English match, else a plain English rewording.
     english: str = ""
 
     def as_call(self) -> dict:
@@ -64,10 +57,8 @@ class HassilMatch:
 
 @dataclass(frozen=True)
 class _Language:
-    # None while no ai_* description declares an intent this language has.
     intents: Intents | None
     slot_lists: dict = field(default_factory=dict)
-    # Every spelling in the slot lists, lowercased, for the STT correction.
     spellings: frozenset[str] = frozenset()
 
 
@@ -75,15 +66,11 @@ class _Language:
 class _Snapshot:
     """Everything a match reads, from one refresh."""
 
-    languages: dict  # language -> _Language
+    languages: dict
     rules: tuple = ()
-    # entity_id -> display name of the actions that may fire now.
     actions: dict = field(default_factory=dict)
-    # entity_id -> area_id of the entities rules name.
     entity_areas: dict = field(default_factory=dict)
-    # area / entity id -> English name, for the English rewording.
     english_names: dict = field(default_factory=dict)
-    # The intents the rules declare (templates are reloaded when it changes).
     wanted: frozenset = frozenset()
 
 
@@ -117,7 +104,6 @@ def _forms(entry, language: str) -> list[str]:
     return forms
 
 
-# How each intent is reworded in English; {target} is what it acts on.
 _ENGLISH_VERBS = {
     "HassTurnOn": "turn on {target}",
     "HassTurnOff": "turn off {target}",
@@ -181,8 +167,6 @@ def _correct(text: str, unmatched: set[str], spellings: set[str]) -> str | None:
             candidates.append((span, close[0]))
     if not candidates:
         return None
-    # Hassil reports overlapping spans for one word ("bedrom", "the bedrom");
-    # they must all point at the same name, and the shortest is replaced.
     name = candidates[0][1]
     span = candidates[0][0]
     for candidate_span, candidate_name in candidates[1:]:
@@ -190,8 +174,6 @@ def _correct(text: str, unmatched: set[str], spellings: set[str]) -> str | None:
             return None
         if len(candidate_span) < len(span):
             span = candidate_span
-    # Word by word, not by character offset: spacing and case folding can
-    # change lengths.
     words = text.split()
     span_words = span.split()
     size = len(span_words)
@@ -218,7 +200,6 @@ class HassilMatcher:
                          language)
                 continue
             kept[language] = _Language(None, _empty_slot_lists())
-        # Nothing fires before set_menu: no rules, no actions.
         self._snapshot = _Snapshot(languages=kept)
 
     @property
@@ -299,7 +280,6 @@ class HassilMatcher:
                 english_names[entity_id] = friendly[entity_id]
             else:
                 unnamed.add(entity_id)
-        # Refreshes repeat every few minutes; log only when the set changes.
         if unnamed != self._unnamed and unnamed:
             log.warning("hassil: no name in HA for %s; their rules cannot match",
                         ", ".join(sorted(unnamed)))
@@ -327,8 +307,6 @@ class HassilMatcher:
                 names.append((friendly[entity_id], entity_id, {"domain": domain}))
                 spellings.add(friendly[entity_id].lower())
             lists = _empty_slot_lists()
-            # Names are literal text: "(", "[" or "|" in an HA name is not
-            # template syntax (and an unbalanced one would not parse).
             lists["area"] = TextSlotList.from_tuples(areas, allow_template=False)
             lists["name"] = TextSlotList.from_tuples(names, allow_template=False)
             languages[language] = replace(state, slot_lists=lists,
@@ -404,7 +382,6 @@ class HassilMatcher:
             slots = {}
             for key, entity in result.entities.items():
                 slots[key] = entity.value
-            # A name-only match has no domain slot; the entity's domain is it.
             name = slots.get("name")
             if isinstance(name, str) and "." in name and "domain" not in slots:
                 slots["domain"] = name.split(".", 1)[0]

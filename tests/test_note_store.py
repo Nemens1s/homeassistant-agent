@@ -104,7 +104,6 @@ def test_time_note_due_and_catch_up(store):
     fire_at = datetime(2026, 10, 5, 18, 0)
     note_id = _time_note(store, fire_at)
     assert store.due_time(datetime(2026, 10, 5, 17, 59)) == []
-    # a missed tick (reconnect) still fires on the next one
     assert _ids(store.due_time(datetime(2026, 10, 5, 18, 5))) == [note_id]
 
 
@@ -145,7 +144,7 @@ def test_any_of_states_match(store):
     note_id = _state_note(store, to_state="cleaning|segment_cleaning")
     assert _ids(store.match_state(VACUUM, "segment_cleaning", NOW)) == [note_id]
     assert store.match_state(VACUUM, "washing_the_mop", NOW) == []
-    assert store.match_state(VACUUM, "segment", NOW) == []  # whole states only
+    assert store.match_state(VACUUM, "segment", NOW) == []
 
 
 def test_action_and_reminder_round_trip(store):

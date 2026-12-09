@@ -26,8 +26,6 @@ async def test_get_automations_lists_all_automations():
     registry._reset_for_tests()
     assert result.status == "ok"
     rows = {r["entity_id"]: r for r in result.data["rows"]}
-    # Every automation is listed, AI-controllable or not...
     assert set(rows) == {"automation.ai_night_lights", "automation.morning"}
-    assert "light.kitchen" not in rows  # non-automations excluded
-    # ...and the ai_controllable concept now lives solely in list_actions.
+    assert "light.kitchen" not in rows
     assert "ai_controllable" not in rows["automation.ai_night_lights"]

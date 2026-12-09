@@ -55,7 +55,7 @@ async def test_adapter_starts_empty_and_fills_after_a_refresh():
     assert len(adapter.glossary) == 0
 
     ws = WS()
-    assert await load_glossary(ws, Rest(), s.languages) is None  # WS not ready
+    assert await load_glossary(ws, Rest(), s.languages) is None
     ws.connected = True
     adapter.set_glossary(await load_glossary(ws, Rest(), s.languages))
     assert adapter.glossary.protect("the living room").hits == ["living_room"]

@@ -15,14 +15,14 @@ def history_removals(messages: list, max_messages: int) -> list:
     kept = trim_messages(
         messages,
         max_tokens=max_messages,
-        token_counter=len,  # count messages, not tokens
+        token_counter=len,
         strategy="last",
         start_on="human",
         include_system=False,
         allow_partial=False,
     )
     if not kept:
-        return []  # no human boundary found within the cap — keep everything
+        return []
     kept_ids = set()
     for m in kept:
         kept_ids.add(m.id)

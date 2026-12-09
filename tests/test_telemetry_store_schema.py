@@ -12,7 +12,7 @@ def test_open_store_creates_all_tables(tmp_path):
 def test_migrations_are_idempotent(tmp_path):
     p = str(tmp_path / "t.sqlite")
     open_store(p).close()
-    conn = open_store(p)  # second open must not fail or duplicate
+    conn = open_store(p)
     assert conn.execute("SELECT COUNT(*) FROM schema_version").fetchone()[0] == 1
 
 

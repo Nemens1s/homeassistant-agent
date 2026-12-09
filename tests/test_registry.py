@@ -113,10 +113,10 @@ async def test_refresh_enabled_updates_the_set_in_place():
     registry.register(_avail_defn("vacuum_tool", _has_vacuum))
     ctx = ToolContext(settings=Settings(_env_file=None), rest=None)
     enabled = await registry.resolve_enabled(ctx)
-    shared = enabled  # the router and event runner hold this same object
+    shared = enabled
 
     assert await registry.refresh_enabled(ctx, enabled) is False
-    home["vacuum"] = True  # HA finished booting
+    home["vacuum"] = True
     assert await registry.refresh_enabled(ctx, enabled) is True
     assert shared == {"always", "vacuum_tool"}
 

@@ -53,7 +53,6 @@ def test_record_empty_tool_errors_omitted():
     assert "tool_errors" not in case_record(CASE, True, "", 1.0, tool_errors=[])
 
 
-# --- reached grading: did the run get there, in any order? -----------------
 
 ACTIVITY = {"prompt": "Did it run today?", "expect_tool": "get_activity",
             "expect_params": {"range": "today"}}
@@ -142,7 +141,6 @@ def test_record_direct_pass_has_no_reason():
     assert "direct_reason" not in rec
 
 
-# --- answering from the watched-entities home context ----------------------
 
 VACUUM = {"prompt": "Is the vacuum running?", "expect_tool": "get_vacuum_state",
           "context_answer_ok": "vacuum.roborock_qrevo_s"}

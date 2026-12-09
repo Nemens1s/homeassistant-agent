@@ -97,7 +97,6 @@ async def main(save_conversations: bool = False) -> None:
     except Exception as exc:
         print(f"warning: fast path unavailable ({exc})")
 
-    # Initialise telemetry (no-op when disabled or DB unwritable).
     from app.telemetry.setup import init_telemetry, shutdown_telemetry, get_tracer
     telemetry_provider = init_telemetry(settings)
     telemetry_arg = None
@@ -147,8 +146,6 @@ async def main(save_conversations: bool = False) -> None:
             if conv_file:
                 conv_file.write(f"{_ts()} You: {user_input}\n")
                 conv_file.flush()
-            # Needle fast path is handled transparently by FastPathMiddleware inside
-            # the agent; no external router call needed here.
             print("Agent: ", end="", flush=True)
             t0 = time.monotonic()
             from app.telemetry.setup import get_tracer
@@ -165,7 +162,7 @@ async def main(save_conversations: bool = False) -> None:
             try:
                 content_buf: list[str] = []
                 think_buf: list[str] = []
-                pending_tool_calls: dict[int, dict] = {}  # index → {name, args, id}
+                pending_tool_calls: dict[int, dict] = {}
                 has_tool_calls = False
                 last_response_meta: dict = {}
                 async for token, _meta in agent.astream(
@@ -228,7 +225,6 @@ async def main(save_conversations: bool = False) -> None:
                         text = ""
                     if text:
                         content_buf.append(text)
-                # Flush the final turn (no non-AIMessageChunk follows it).
                 visible = content_buf or (think_buf if not has_tool_calls else [])
                 if visible and not has_tool_calls:
                     print("".join(visible), end="", flush=True)
@@ -237,7 +233,7 @@ async def main(save_conversations: bool = False) -> None:
                     except Exception:
                         pass
                     if conv_file:
-                        if think_buf and content_buf:  # thinking is separate from answer
+                        if think_buf and content_buf:
                             conv_file.write(f"{_ts()} <think> {''.join(think_buf)} </think>\n")
                         conv_file.write(f"{_ts()} Agent: {''.join(visible)}\n")
                         conv_file.flush()

@@ -19,7 +19,7 @@ async def handler(params: Params, ctx) -> ToolResult:
         if not entity_id.startswith((AI_AUTOMATION_PREFIX, AI_SCRIPT_PREFIX)):
             continue
         if entity_id == ctx.settings.notify_action:
-            continue  # notifications go through notify_user only
+            continue
         if entity_id.startswith("automation.") and s["state"] == "off":
             continue
         row = {
