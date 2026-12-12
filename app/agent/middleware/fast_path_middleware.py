@@ -17,7 +17,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from app.agent.llm_health import is_fast_path_outage
 from app.agent.run_scope import scope_from_running_graph
-from app.degraded.formatters import display_action_name
+from app.tools.helpers.confirmations import confirmation_of, display_action_name
 from app.ha.websocket import ws_is_ready
 from app.agent.middleware.tool_subset_middleware import latest_human_text
 from app.telemetry import conventions
@@ -51,20 +51,18 @@ def _parse_envelope(raw) -> dict | None:
 
 
 def _reply_from_envelope(raw, name: str, params: dict | None = None) -> str:
-    """Build the templated confirmation. `name` must be a human-readable label
-    (the menu item's friendly name), never a raw HA entity/service id — raw ids
-    in this text get shown to the user, sent to TTS and fed through translation,
-    where a Latin-script id can also skew language detection of the whole reply.
-    `raw` is the tool result's content, or an envelope already parsed."""
+    """The templated confirmation: trigger_action's own `confirmation`
+    sentence, else one built from *name* and *params*. `name` must be a
+    human-readable label (the menu item's friendly name), never a raw HA
+    entity/service id — raw ids in this text get shown to the user, sent to
+    TTS and fed through translation, where a Latin-script id can also skew
+    language detection of the whole reply. `raw` is the tool result's
+    content, or an envelope already parsed."""
     env = raw if isinstance(raw, dict) else _parse_envelope(raw)
     if env is None:
         return "Sorry, I couldn't run that automation."
     if env.get("status") == "ok":
-        label = name or "that"
-        if params:
-            param_str = ", ".join(f"{k}: {v}" for k, v in params.items())
-            return f"Done — triggered {label} ({param_str})."
-        return f"Done — triggered {label}."
+        return confirmation_of(env, name, params)
     error = env.get("error") or {}
     message = error.get("message")
     if message:
@@ -85,7 +83,8 @@ def templated_reply(messages: list) -> AIMessage:
         prev = messages[-2]
         prev_args = prev.tool_calls[0]["args"]
         params = prev_args.get("params") or {}
-        name = prev.additional_kwargs.get("fastpath_name") or ""
+        name = display_action_name(prev.additional_kwargs.get("fastpath_name") or "",
+                                   prev_args.get("entity_id") or "")
     except (IndexError, KeyError, AttributeError, TypeError):
         params = {}
         name = ""
@@ -330,9 +329,10 @@ class ActionReplyMiddleware(AgentMiddleware):
     so the English cues are sound. Off, a request in any language reaches the
     agent and its joining words ("ja", "und") would go unseen.
 
-    The model's params are NOT echoed: unlike the fast path's menu-constrained
-    arguments they are open-ended and may hold raw ids, which must not reach
-    TTS or translation. The name comes from trigger_action's ok envelope."""
+    The reply is trigger_action's own `confirmation` sentence. The model's
+    params are open-ended, so that sentence says a value only when it is a
+    room, one of the field's options, a number, on/off or a short phrase
+    with no id in it (see `tools/helpers/confirmations.py`)."""
 
     async def awrap_model_call(self, request, handler):
         messages = request.messages

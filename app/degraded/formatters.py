@@ -2,23 +2,12 @@
 
 from __future__ import annotations
 
-ALIAS_PREFIX = "AI Action:"
+from app.tools.helpers.confirmations import confirmation_of, display_action_name
 
 _ERROR_TEXT = {
     "ha_unreachable": "Couldn't reach Home Assistant.",
     "ha_timeout": "Home Assistant did not answer in time.",
 }
-
-
-def display_action_name(name: str, entity_id: str = "") -> str:
-    if name:
-        if name.lower().startswith(ALIAS_PREFIX.lower()):
-            return name[len(ALIAS_PREFIX):].strip()
-        return name
-    local = entity_id.split(".", 1)[-1]
-    if local.startswith("ai_"):
-        local = local[len("ai_"):]
-    return local.replace("_", " ")
 
 
 def _sort_key(row: dict) -> str:
@@ -68,14 +57,11 @@ def format_error(envelope: dict) -> str:
 
 
 def format_trigger(envelope: dict, name: str, params: dict) -> str:
+    """The ok envelope's confirmation sentence, else one built from *name*
+    and *params*; an error envelope keeps its own message."""
     if envelope.get("status") != "ok":
         return format_error(envelope)
-    if params:
-        parts = []
-        for key, value in params.items():
-            parts.append(f"{key}: {value}")
-        return f"Done — triggered {name} ({', '.join(parts)})."
-    return f"Done — triggered {name}."
+    return confirmation_of(envelope, name, params)
 
 
 def format_notes(envelope: dict) -> str:

@@ -11,6 +11,8 @@ FAST_PATH_MARKERS: tuple[str, ...] = ("NEEDLE:", "FAST-PATH:")
 
 EXACT_MATCH_MARKER = "EXACT-MATCH"
 
+SAY_MARKER = "SAY:"
+
 INTENT_MARKER = "INTENT:"
 
 WRITE_DOMAINS: tuple[str, ...] = ("automation", "script")

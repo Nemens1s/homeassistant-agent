@@ -6,6 +6,16 @@ produces: the next patch by default (the bump workflow sets it), or a
 minor/major version set by hand in `pyproject.toml` + `config.yaml`
 (the workflow then leaves it alone).
 
+## 0.5.9
+
+### Changed
+
+- Actions run without the LLM now confirm in a plain sentence ("Ran Lights
+  On, Living Room.") instead of "Done — triggered Lights On (room: living_room).".
+  Room ids are said as room names, and no raw ids reach speech or
+  translation. An action can set its own wording with a `SAY:` clause in its
+  Home Assistant description ("SAY: {room} lights are on.").
+
 ## 0.5.8
 
 ### Changed

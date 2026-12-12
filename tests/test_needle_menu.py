@@ -254,3 +254,25 @@ async def test_skip_disabled_drops_automations_that_are_off():
                             skip_disabled=True)
     menu = await provider.get()
     assert [item.entity_id for item in menu.items] == ["automation.ai_movie"]
+
+
+def test_say_clause_is_stripped_from_the_needle_description():
+    from app.needle.menu import say_template
+
+    text = "Lights. NEEDLE: turn the lights on in a room. SAY: {room} lights are on."
+    assert needle_description(text) == "turn the lights on in a room."
+    assert say_template(text) == "{room} lights are on."
+
+
+def test_say_clause_ends_at_the_next_marker():
+    from app.needle.menu import say_template
+
+    text = "SAY: {room} lights are on. NEEDLE: lights on INTENT: HassTurnOn domain=light"
+    assert needle_description(text) == "lights on"
+    assert say_template(text) == "{room} lights are on."
+
+
+def test_no_say_clause_means_no_template():
+    from app.needle.menu import say_template
+
+    assert say_template("FAST-PATH: stop the vacuum") == ""

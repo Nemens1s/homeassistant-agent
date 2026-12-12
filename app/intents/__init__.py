@@ -9,7 +9,7 @@ from dataclasses import replace
 from types import SimpleNamespace
 
 from app.constants import INTENT_MARKER
-from app.degraded.formatters import display_action_name
+from app.tools.helpers.confirmations import display_action_name
 from app.i18n.glossary_source import friendly_names
 from app.intents.mapping import check_fields
 from app.intents.matcher import HassilMatch, HassilMatcher

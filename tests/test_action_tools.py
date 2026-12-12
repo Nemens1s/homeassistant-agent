@@ -47,6 +47,7 @@ async def test_trigger_action_happy_path():
     assert rest.calls == [("automation", "trigger", "automation.ai_night", None)]
     assert result.data["last_triggered"] == "2026-07-13T22:00:00+00:00"
     assert result.data["name"] == "AI Action: Night"
+    assert result.data["confirmation"] == "Ran Night."
 
 
 async def test_trigger_action_rejects_non_automation_entity():
@@ -111,3 +112,10 @@ async def test_trigger_action_refuses_an_automation_turned_off():
     result = await defn.handler(defn.params_model(entity_id="automation.ai_night"), _ctx(rest))
     assert result.error_code == "action_disabled"
     assert rest.calls == []
+
+
+async def test_trigger_action_confirmation_says_the_room():
+    defn = registry.get("trigger_action")
+    params = defn.params_model(entity_id="script.ai_action_lights", params={"room": "living_room"})
+    result = await defn.handler(params, _ctx())
+    assert result.data["confirmation"] == "Ran Night, Living Room."

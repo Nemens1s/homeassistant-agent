@@ -197,7 +197,7 @@ async def test_middleware_templates_the_reply_after_its_call():
     result = ToolMessage(content=json.dumps({"status": "ok"}), tool_call_id=HASSIL_PREFIX + "1")
     msg = await HassilMiddleware().awrap_model_call(
         _request([HumanMessage("x"), call_msg, result]), _fail_handler)
-    assert msg.content == "Done — triggered Lights On."
+    assert msg.content == "Ran Lights On."
 
 
 async def test_middleware_passes_through_without_a_call():

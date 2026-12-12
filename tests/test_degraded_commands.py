@@ -41,6 +41,9 @@ class FakeRest:
     async def get_state(self, entity_id):
         if entity_id == "input_boolean.ai_triggered_actions":
             return {"entity_id": entity_id, "state": self.switch, "attributes": {}}
+        for state in STATES:
+            if state["entity_id"] == entity_id:
+                return state
         return {"entity_id": entity_id, "state": "on", "attributes": {}}
 
     async def get_script_config(self, object_id):
@@ -108,14 +111,14 @@ async def test_actions_lists_sorted_numbered_names():
 async def test_run_by_number():
     rest = FakeRest()
     text = await cmd_run("2", _runner(rest))
-    assert text == "Done — triggered Goodnight."
+    assert text == "Ran Goodnight."
     assert rest.calls[0][:3] == ("automation", "trigger", "automation.ai_goodnight")
 
 
 async def test_run_by_name_clear_winner():
     rest = FakeRest()
     text = await cmd_run("living room lights on", _runner(rest))
-    assert text == "Done — triggered Living Room Lights On."
+    assert text == "Ran Living Room Lights On."
     assert rest.calls[0][:2] == ("script", "ai_action_lights_on")
 
 
@@ -138,7 +141,7 @@ async def test_run_missing_required_params_explains():
 async def test_run_with_params():
     rest = FakeRest()
     text = await cmd_run("Dim level=30", _runner(rest))
-    assert text == "Done — triggered Dim (level: 30)."
+    assert text == "Ran Dim, 30."
     assert rest.calls[0] == ("script", "ai_action_dim", None, {"level": 30})
 
 

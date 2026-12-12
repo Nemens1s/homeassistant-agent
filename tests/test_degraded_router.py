@@ -25,6 +25,9 @@ class FakeRest:
         return STATES
 
     async def get_state(self, entity_id):
+        for state in STATES:
+            if state["entity_id"] == entity_id:
+                return state
         return {"entity_id": entity_id, "state": "on", "attributes": {}}
 
     async def get_script_config(self, object_id):
@@ -84,7 +87,7 @@ async def test_fallback_runs_clear_match():
     rest = FakeRest()
     reply = await _router(rest).handle("turn on the living room lights", "t1")
     assert reply.kind == "degraded"
-    assert reply.text == "Done — triggered Living Room Lights On."
+    assert reply.text == "Ran Living Room Lights On."
     assert rest.calls == [("script", "ai_action_lights_on")]
     names = []
     for call in reply.tool_calls:
@@ -136,7 +139,7 @@ async def test_fallback_uses_fast_path_first():
     rest = FakeRest()
     backend = _Backend(Decision("script.ai_action_lights_off", 0.9))
     reply = await _router(rest, fast_path=(backend, _Menu())).handle("darkness please", "t1")
-    assert reply.text == "Done — triggered Lights Off."
+    assert reply.text == "Ran Living Room Lights Off."
     assert rest.calls == [("script", "ai_action_lights_off")]
 
 
@@ -155,4 +158,4 @@ async def test_fast_path_connection_error_marks_it_down_and_continues():
     reply = await _router(FakeRest(), fast_path=(backend, _Menu()), fp_health=fp_health).handle(
         "turn on the living room lights", "t1")
     assert fp_health.is_down
-    assert reply.text == "Done — triggered Living Room Lights On."
+    assert reply.text == "Ran Living Room Lights On."
