@@ -6,6 +6,14 @@ produces: the next patch by default (the bump workflow sets it), or a
 minor/major version set by hand in `pyproject.toml` + `config.yaml`
 (the workflow then leaves it alone).
 
+## 0.5.8
+
+### Changed
+
+- New design rule (ADR 0012): anything code can check or enforce, such as
+  reply format or ids in replies, gets a code-side guard rather than relying
+  on a prompt instruction. No change in behaviour.
+
 ## 0.5.7
 
 ### Changed
