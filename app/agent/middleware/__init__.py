@@ -6,6 +6,7 @@ from app.agent.middleware.context_window_middleware import ContextWindowMiddlewa
 from app.agent.middleware.current_time_middleware import CurrentTimeMiddleware
 from app.agent.middleware.history_cap_middleware import HistoryCapMiddleware
 from app.agent.middleware.loop_guard_reset_middleware import LoopGuardResetMiddleware
+from app.agent.middleware.reply_style_middleware import ReplyStyleMiddleware
 from app.agent.middleware.request_context_middleware import RequestContextMiddleware
 from app.agent.middleware.tool_subset_middleware import ToolSubsetMiddleware
 from app.agent.middleware.action_match_middleware import ActionMatchMiddleware
@@ -68,5 +69,6 @@ def build_middleware(
     if settings.watched_entities and rest is not None:
         middleware.append(WatchedEntitiesMiddleware(rest, settings.watched_entities))
     middleware.append(RequestContextMiddleware())
+    middleware.append(ReplyStyleMiddleware())
     middleware.append(CurrentTimeMiddleware())
     return middleware

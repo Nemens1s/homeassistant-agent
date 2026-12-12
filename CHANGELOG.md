@@ -6,6 +6,17 @@ produces: the next patch by default (the bump workflow sets it), or a
 minor/major version set by hand in `pyproject.toml` + `config.yaml`
 (the workflow then leaves it alone).
 
+## 0.5.7
+
+### Changed
+
+- Voice (Assist) replies are short: the model is asked for one or two spoken
+  sentences of plain text with no markdown, no lists, no entity ids and
+  rounded numbers. Any markdown that still slips through is stripped from the
+  reply in code before it is translated and spoken. Only requests that
+  say they come from Assist (`channel: "assist"`) get this; the chat UI and
+  other callers keep the long form.
+
 ## 0.5.6
 
 ### Changed

@@ -1,6 +1,7 @@
 """Per-run facts the harness knows and the agent must not: the user's
 language (for notifications), whether notifications are suppressed for this
-run, the thread id, and where the request came from (the requesting device's
+run, the thread id, the channel the request came in on (``assist`` voice or
+the ``ui`` chat; None for event runs), and where the request came from (the requesting device's
 area and the speaking person, resolved at the HTTP edge).
 
 Callers put them in the LangGraph config ("configurable"); every tool call
@@ -24,6 +25,8 @@ AREA_NAME_KEY = "gosling_area_name"
 PERSON_NAME_KEY = "gosling_person_name"
 PERSON_ENTITY_KEY = "gosling_person_entity_id"
 HASSIL_CALL_KEY = "gosling_hassil_call"
+CHANNEL_KEY = "gosling_channel"
+ASSIST_CHANNEL = "assist"
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,6 +50,7 @@ class RunScope:
     suppress_notify: bool = False
     thread_id: str = "default"
     request: RequestFacts = field(default_factory=RequestFacts)
+    channel: str | None = None
 
 
 _current: ContextVar[RunScope] = ContextVar("gosling_run_scope", default=RunScope())
@@ -57,8 +61,9 @@ def scope_from_config(config) -> RunScope:
     language = configurable.get(LANGUAGE_KEY) or "en"
     suppress = configurable.get(SUPPRESS_NOTIFY_KEY) is True
     thread_id = configurable.get("thread_id") or "default"
+    channel = normalize_channel(configurable.get(CHANNEL_KEY))
     return RunScope(language=language, suppress_notify=suppress, thread_id=thread_id,
-                    request=_facts_from_configurable(configurable))
+                    request=_facts_from_configurable(configurable), channel=channel)
 
 
 def _facts_from_configurable(configurable: dict) -> RequestFacts:
@@ -75,6 +80,16 @@ def _facts_from_configurable(configurable: dict) -> RequestFacts:
     return RequestFacts(area_id, area_name, person_name, person_entity_id)
 
 
+def normalize_channel(value) -> str | None:
+    """The channel in lower case without surrounding spaces; None when absent."""
+    if not isinstance(value, str):
+        return None
+    channel = value.strip().lower()
+    if not channel:
+        return None
+    return channel
+
+
 def scope_from_running_graph() -> RunScope:
     """The scope of the graph run this code executes in (middleware has no
     config argument); the defaults outside a run."""
@@ -85,9 +100,14 @@ def scope_from_running_graph() -> RunScope:
     return scope_from_config(config)
 
 
-def scope_configurable(language: str, suppress_notify: bool = False) -> dict:
-    """The configurable entries a caller adds next to thread_id."""
-    return {LANGUAGE_KEY: language, SUPPRESS_NOTIFY_KEY: suppress_notify}
+def scope_configurable(language: str, suppress_notify: bool = False,
+                       channel: str | None = None) -> dict:
+    """The configurable entries a caller adds next to thread_id; the channel
+    only when there is one."""
+    entries = {LANGUAGE_KEY: language, SUPPRESS_NOTIFY_KEY: suppress_notify}
+    if channel:
+        entries[CHANNEL_KEY] = channel
+    return entries
 
 
 def facts_configurable(facts: RequestFacts) -> dict:

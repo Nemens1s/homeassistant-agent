@@ -22,12 +22,15 @@ from app.agent.history import close_dangling_turn, close_stopped_turn, ran_actio
 from app.agent.llm_health import is_llm_outage
 from app.agent.middleware.telemetry_middleware import first_step_path
 from app.agent.run_scope import (
+    ASSIST_CHANNEL,
     HASSIL_CALL_KEY,
     RequestFacts,
     facts_configurable,
+    normalize_channel,
     scope_configurable,
 )
 from app.agent.streaming import stream_events
+from app.api.spoken import to_spoken_text
 from app.degraded import Reply
 from app.degraded.router import CommandRouter, offline_message
 from app.i18n import Inbound, set_language_attributes
@@ -107,6 +110,11 @@ class ChatTurn:
         trace_id = span.get_span_context().trace_id
         self.request_id = format(trace_id, "032x") if trace_id else None
 
+    @property
+    def is_spoken(self) -> bool:
+        """True when the caller said the reply will be spoken (Assist)."""
+        return normalize_channel(self._req.channel) == ASSIST_CHANNEL
+
     def wants_router(self) -> bool:
         """Commands, and every message while the LLM is down, are answered
         deterministically — before lang-mt, which may share the LLM's host."""
@@ -126,6 +134,8 @@ class ChatTurn:
             reply = None
         if reply is None:
             reply = Reply(offline_message(llm_health), "degraded")
+        if self.is_spoken:
+            reply.text = to_spoken_text(reply.text)
         _set_span(self._span, **{C.GOSLING_PATH: reply.kind})
         return reply
 
@@ -205,7 +215,7 @@ class ChatTurn:
         })
 
     def configurable(self) -> dict:
-        configurable = scope_configurable(self.inbound.language)
+        configurable = scope_configurable(self.inbound.language, channel=self._req.channel)
         configurable.update(facts_configurable(self.facts))
         if self.hassil is not None:
             configurable[HASSIL_CALL_KEY] = self.hassil.as_call()
@@ -213,15 +223,21 @@ class ChatTurn:
 
     async def finish(self, reply_en: str) -> tuple[str, str | None]:
         """Translate the agent's English answer back. Returns the reply and
-        the English text (None when nothing was translated)."""
-        reply = await self._language.outbound(reply_en, self.inbound)
+        the English text (None when nothing was translated). A spoken
+        reply loses its markdown first, so lang-mt and TTS get plain text;
+        the history overlay and telemetry keep what the model wrote, which
+        is what the checkpoint holds."""
+        outgoing_en = reply_en
+        if self.is_spoken and isinstance(reply_en, str):
+            outgoing_en = to_spoken_text(reply_en)
+        reply = await self._language.outbound(outgoing_en, self.inbound)
         set_language_attributes(self._span, self._language, self.inbound, reply_native=reply)
         self._record_native_turn(reply_en, reply)
         path = first_step_path.get()
         _set_span(self._span, **{C.GOSLING_OUTPUT_TEXT: reply_en, C.GOSLING_PATH: path})
-        if reply == reply_en:
+        if reply == outgoing_en:
             return reply, None
-        return reply, reply_en
+        return reply, outgoing_en
 
     def _record_native_turn(self, reply_en: str, reply: str) -> None:
         """Keep the native texts for /api/history; English stays in the graph."""

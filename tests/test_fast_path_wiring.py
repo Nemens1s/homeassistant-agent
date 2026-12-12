@@ -26,9 +26,10 @@ def test_fastpath_added_when_provided_and_tier2():
     s = Settings(_env_file=None, allow_actions=True, enable_tool_subsetting=False)
     mws = build_middleware(s, LoopGuard(), "p", 1024, fast_path=(FakeBackend(), _Menu()))
     assert "FastPathMiddleware" in _types(mws)
-    assert isinstance(mws[-4], FastPathMiddleware)
-    assert type(mws[-3]).__name__ == "PreFetchMiddleware"
-    assert type(mws[-2]).__name__ == "RequestContextMiddleware"
+    assert isinstance(mws[-5], FastPathMiddleware)
+    assert type(mws[-4]).__name__ == "PreFetchMiddleware"
+    assert type(mws[-3]).__name__ == "RequestContextMiddleware"
+    assert type(mws[-2]).__name__ == "ReplyStyleMiddleware"
     assert isinstance(mws[-1], CurrentTimeMiddleware)
     assert "ActionReplyMiddleware" not in _types(mws)
 
