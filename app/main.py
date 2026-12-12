@@ -18,6 +18,7 @@ from app.agent.checkpointer import open_checkpointer
 from app.agent.factory import build_agent
 from app.agent.llm_health import (
     build_fast_path_probe,
+    build_lang_mt_probe,
     build_llm_probe,
     needs_reresolve,
     reresolve,
@@ -53,6 +54,10 @@ from app.tools.context import ToolContext
 _FRONTEND_DIR = Path(__file__).parent.parent / "frontend"
 
 log = logging.getLogger("agent")
+
+LANG_MT_HOLD_S = 30.0
+"""lang-mt's /healthz answers while translation hangs, so a failed call keeps
+it down this long whatever the probe says."""
 
 _APP_LOGGERS = ("agent", "fast_path")
 
@@ -184,6 +189,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         glossary_refresh = None
         llm_health = None
         fp_health = None
+        mt_health = None
         try:
             try:
                 await ws.start(connect_timeout=cfg.ws_connect_timeout)
@@ -217,6 +223,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     "fast_path", build_fast_path_probe(run_cfg.fast_path_url, health_client),
                 )
             app.state.fp_health = fp_health
+            if language.enabled:
+                mt_health = ServiceHealth(
+                    "lang_mt", build_lang_mt_probe(run_cfg.lang_mt_url, health_client),
+                    passive_hold_s=LANG_MT_HOLD_S,
+                )
+                language.attach_health(mt_health)
+            app.state.mt_health = mt_health
 
             telemetry_arg = None
             if telemetry_provider is not None:
@@ -284,6 +297,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 llm_health.start()
                 if fp_health is not None:
                     fp_health.start()
+                if mt_health is not None:
+                    mt_health.start()
 
                 runner = EventRunner(lambda: app.state.agent, run_cfg, ctx)
                 listener = EventListener(ws, notes, runner, run_cfg, rest)
@@ -317,6 +332,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await llm_health.stop()
             if fp_health is not None:
                 await fp_health.stop()
+            if mt_health is not None:
+                await mt_health.stop()
             if health_client is not None:
                 await health_client.aclose()
             if snapshot_conn is not None:

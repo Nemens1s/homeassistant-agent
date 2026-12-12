@@ -65,8 +65,10 @@ class in `app/config.py`; in the addon container it reads
   (small-model tuning is a first-class concern); any other provider gets only
   OpenAI-spec params, safe for strict cloud endpoints.
 - `health.py` — `ServiceHealth`: generic up/down tracker for one HTTP
-  dependency (probe loop 15 s down / 60 s up + passive `mark_down`). Two
-  instances on `app.state`: `llm_health`, `fp_health` (fast path, optional).
+  dependency (probe loop 15 s down / 60 s up + passive `mark_down`). Three
+  instances on `app.state`: `llm_health`, `fp_health` (fast path, optional),
+  `mt_health` (lang-mt, only with the language layer on). Independent: see
+  `docs/adr/0004`.
 - `agent/llm_health.py` — provider-specific probes, `is_llm_outage(exc)`
   (connection/timeout/5xx = outage; bad output is not), and re-resolving an
   `auto` provider that could not be identified at boot (agent hot-swap).
@@ -137,8 +139,12 @@ class in `app/config.py`; in the addon container it reads
   all time-note maths stays in that wall time. Most events cost no LLM call.
 - `degraded/` — `CommandRouter` at the HTTP edge: slash commands always,
   free text only while the LLM is down (deferral guard → fast path → fuzzy
-  action matcher → "offline" reply). Runs tools via `to_structured_tool`
-  (gate + audit apply). Replies are English and never checkpointed.
+  action matcher → "offline" reply, on the user's original words). `ChatTurn`
+  tries HassIL first and runs a hit via `run_hassil`.
+  Runs tools via `to_structured_tool` (gate + audit apply). Never
+  checkpointed. Commands reply in English; degraded free-text replies go
+  through lang-mt (it and Needle have their own health — see
+  `docs/adr/0004`), failing open to English.
 - `memory/store.py` — `NoteStore`, the `memory_notes` table in the checkpoint
   DB. One-shot notes (state or time trigger), English instruction + original
   text, never raises.

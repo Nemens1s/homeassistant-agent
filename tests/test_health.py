@@ -152,3 +152,22 @@ async def test_set_probe_replaces_the_probe():
     assert first_calls == []
     assert second_calls == [1]
     assert health.state == UP
+
+
+async def test_passive_hold_keeps_it_down_through_a_passing_probe():
+    probe, _ = _probe([True, True])
+    health = ServiceHealth("lang_mt", probe, passive_hold_s=60.0)
+    health.mark_down("timeout")
+    await health.check()
+    assert health.state == DOWN
+    health._hold_until = 0.0
+    await health.check()
+    assert health.state == UP
+
+
+async def test_without_a_hold_a_passing_probe_brings_it_up():
+    probe, _ = _probe([True])
+    health = ServiceHealth("fast_path", probe)
+    health.mark_down("refused")
+    await health.check()
+    assert health.state == UP

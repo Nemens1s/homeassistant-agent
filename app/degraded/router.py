@@ -3,7 +3,9 @@
 Slash commands are always handled here. Free text is handled here only while
 the LLM is down: deferral guard -> fast path (if its service is up) -> fuzzy
 action matcher -> "LLM offline" message. Returns None to let the agent
-answer. Replies are English and never touch the conversation thread.
+answer. ChatTurn matches HassIL templates before calling in, and runs a hit
+through run_hassil. Replies are English (ChatTurn translates free-text
+replies) and never touch the conversation thread.
 """
 
 from __future__ import annotations
@@ -64,6 +66,18 @@ class CommandRouter:
             reply_text = await self._fallback(stripped, runner)
             return Reply(reply_text, "degraded", runner.calls)
         return None
+
+    async def run_hassil(self, call: dict, thread_id: str) -> Reply:
+        """Run a HassIL match ChatTurn resolved, without the agent graph: the
+        trigger_action call goes through the adapter (gate + audit), and the
+        reply is the same confirmation sentence the other paths give."""
+        runner = ToolRunner(self._ctx, self._enabled, thread_id)
+        params = call.get("params") or {}
+        envelope = await runner.run(
+            "trigger_action", {"entity_id": call["entity_id"], "params": params},
+        )
+        name = display_action_name(call.get("name") or "", call["entity_id"])
+        return Reply(format_trigger(envelope, name, params), "hassil", runner.calls)
 
     async def _command(self, text: str, runner) -> str:
         parts = text[1:].split(maxsplit=1)

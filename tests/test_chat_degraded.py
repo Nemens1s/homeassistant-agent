@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessage, AIMessageChunk
 
 from app.config import Settings
+from app.degraded import Reply
 from app.main import create_app
 
 
@@ -41,18 +42,29 @@ class CountingAgent:
         return {"messages": [AIMessage(content="agent reply")]}
 
 
-class CountingLanguage:
-    enabled = True
+class FailingAgent:
+    async def ainvoke(self, payload, config=None):
+        raise AssertionError("the agent graph must not run while the LLM is down")
+
+    async def astream(self, payload, config=None, stream_mode=None):
+        raise AssertionError("the agent graph must not run while the LLM is down")
+        yield
+
+
+class DeadMT:
+    """lang-mt on a host that is down too."""
 
     def __init__(self):
-        self.inbound_calls = 0
+        self.calls = 0
 
-    async def inbound(self, text, thread_id, person_entity_id=None):
-        self.inbound_calls += 1
-        raise AssertionError("lang-mt must not be called while the LLM is down")
+    async def translate(self, text, src, tgt, allowed, prior=None):
+        from app.i18n.client import LangMTError
 
-    async def outbound(self, reply_en, inbound):
-        raise AssertionError("lang-mt must not be called while the LLM is down")
+        self.calls += 1
+        raise LangMTError("mt_unavailable", "refused")
+
+    async def aclose(self):
+        return None
 
 
 def _sse_events(text):
@@ -81,19 +93,168 @@ def test_chat_outage_returns_degraded_reply_and_marks_down():
         assert client.app.state.llm_health.state == "down"
 
 
-def test_message_while_down_never_calls_agent_or_lang_mt():
+def test_message_while_down_never_calls_agent():
     app = create_app(_settings())
     with TestClient(app) as client:
         _stop_probes(client)
         agent = CountingAgent()
-        language = CountingLanguage()
         client.app.state.agent = agent
-        client.app.state.language = language
         client.app.state.llm_health.mark_down("refused")
         body = client.post("/api/chat", json={"message": "hello"}).json()
         assert body["degraded"] is True
         assert agent.calls == 0
-        assert language.inbound_calls == 0
+
+
+def _hassil_settings():
+    return Settings(
+        _env_file=None,
+        ha_base_url="http://127.0.0.1:59999",
+        ha_token="t",
+        llm_url="http://127.0.0.1:59998",
+        ws_connect_timeout=0.5,
+        telemetry_enabled=False,
+        allow_actions=True,
+        hassil_enabled=True,
+    )
+
+
+class FakeRest:
+    """HA behind the real trigger_action tool and its AI-actions gate."""
+
+    def __init__(self, switch="on"):
+        self.switch = switch
+        self.calls = []
+
+    async def get_state(self, entity_id):
+        if entity_id == "input_boolean.ai_triggered_actions":
+            return {"entity_id": entity_id, "state": self.switch, "attributes": {}}
+        return {"entity_id": entity_id, "state": "on", "attributes": {}}
+
+    async def call_service(self, domain, service, entity_id=None, data=None):
+        self.calls.append((domain, service, entity_id, data))
+        return []
+
+
+def _down_with_hassil(client, mt, rest=None):
+    from app.degraded.router import CommandRouter
+    from app.tools.context import ToolContext
+    from tests.test_hassil_tier import _adapter, _matcher
+
+    _stop_probes(client)
+    if rest is not None:
+        ctx = ToolContext(settings=client.app.state.settings, rest=rest, ws=None)
+        client.app.state.router = CommandRouter(ctx, None, client.app.state.llm_health)
+    client.app.state.agent = FailingAgent()
+    client.app.state.language = _adapter(mt)
+    client.app.state.hassil = _matcher()
+    client.app.state.enabled_tools = None
+    client.app.state.llm_health.mark_down("refused")
+
+
+def test_template_sentence_while_down_runs_the_action_without_the_agent():
+    from tests.test_hassil_tier import MT, FakeMT
+
+    mt = FakeMT([MT("Свет в спальне включён.", src="en")])
+    rest = FakeRest()
+    app = create_app(_hassil_settings())
+    with TestClient(app) as client:
+        _down_with_hassil(client, mt, rest)
+        body = client.post("/api/chat", json={"message": "включи свет в спальне"}).json()
+
+    assert rest.calls == [("script", "ai_action_lights_on", None, {"room": "bedroom"})]
+    assert body["degraded"] is True
+    assert body["language"] == "ru"
+    assert body["reply"] == "Свет в спальне включён."
+
+
+def test_template_sentence_while_down_replies_in_english_when_lang_mt_is_down():
+    mt = DeadMT()
+    rest = FakeRest()
+    app = create_app(_hassil_settings())
+    with TestClient(app) as client:
+        _down_with_hassil(client, mt, rest)
+        resp = client.post("/api/chat", json={"message": "включи свет в спальне"})
+
+    assert resp.status_code == 200
+    assert len(rest.calls) == 1
+    assert mt.calls == 1
+    body = resp.json()
+    assert body["reply"].isascii()
+    assert body["reply"]
+    assert body["language"] == "en"
+    assert body["reply_en"] is None
+
+
+def test_stream_template_sentence_while_down_runs_the_action():
+    from tests.test_hassil_tier import MT, FakeMT
+
+    mt = FakeMT([MT("Свет в спальне включён.", src="en")])
+    rest = FakeRest()
+    app = create_app(_hassil_settings())
+    with TestClient(app) as client:
+        _down_with_hassil(client, mt, rest)
+        resp = client.post("/api/chat/stream", json={"message": "включи свет в спальне"})
+
+    events = _sse_events(resp.text)
+    assert len(rest.calls) == 1
+    assert events[-1]["type"] == "done"
+    assert events[-1]["degraded"] is True
+    assert events[-1]["reply"] == "Свет в спальне включён."
+
+
+def test_template_sentence_while_down_respects_the_gate():
+    from tests.test_hassil_tier import MT, FakeMT
+
+    mt = FakeMT([MT("ИИ-действия выключены.", src="en")])
+    rest = FakeRest(switch="off")
+    app = create_app(_hassil_settings())
+    with TestClient(app) as client:
+        _down_with_hassil(client, mt, rest)
+        body = client.post("/api/chat", json={"message": "включи свет в спальне"}).json()
+
+    assert rest.calls == []
+    assert body["degraded"] is True
+
+
+def test_no_template_match_while_down_goes_to_the_router():
+    from tests.test_hassil_tier import MT, FakeMT
+
+    class Router:
+        def __init__(self):
+            self.seen = []
+
+        async def handle(self, text, thread_id):
+            self.seen.append(text)
+            return Reply("Router reply.", "degraded")
+
+        async def run_hassil(self, call, thread_id):
+            raise AssertionError("no template matched")
+
+    mt = FakeMT([MT("what is the weather like", src="ru"), MT("Ответ роутера.", src="en")])
+    router = Router()
+    app = create_app(_hassil_settings())
+    with TestClient(app) as client:
+        _down_with_hassil(client, mt)
+        client.app.state.router = router
+        body = client.post("/api/chat", json={"message": "какая сегодня погода на улице"}).json()
+
+    assert router.seen == ["какая сегодня погода на улице"]
+    assert body["reply"] == "Ответ роутера."
+    assert body["reply_en"] == "Router reply."
+    assert body["language"] == "ru"
+    assert body["degraded"] is True
+
+
+def test_command_while_down_skips_hassil_and_lang_mt():
+    mt = DeadMT()
+    app = create_app(_hassil_settings())
+    with TestClient(app) as client:
+        _down_with_hassil(client, mt)
+        body = client.post("/api/chat", json={"message": "/help"}).json()
+
+    assert "/actions" in body["reply"]
+    assert body["language"] == "en"
+    assert mt.calls == 0
 
 
 def test_agent_called_again_after_recovery():

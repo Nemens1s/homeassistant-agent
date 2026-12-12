@@ -33,6 +33,7 @@ class ServiceHealth:
         down_interval_s: float = 15.0,
         up_interval_s: float = 60.0,
         initial: str = UNKNOWN,
+        passive_hold_s: float = 0.0,
     ) -> None:
         self.name = name
         self._probe = probe
@@ -44,6 +45,8 @@ class ServiceHealth:
         self._callbacks: list[RecoveryCallback] = []
         self._task: asyncio.Task | None = None
         self._wake: asyncio.Event | None = None
+        self._passive_hold_s = passive_hold_s
+        self._hold_until = 0.0
 
     @property
     def is_down(self) -> bool:
@@ -57,7 +60,12 @@ class ServiceHealth:
 
     def mark_down(self, error: object = None) -> None:
         """Passive signal from a caller that hit the failure itself. A fresh
-        transition wakes the loop so the next probe runs right away."""
+        transition wakes the loop so the next probe runs right away. With
+        passive_hold_s, a passing probe cannot bring it back up before the
+        hold ends: for a service whose probe route stays cheap while the real
+        work hangs."""
+        if self._passive_hold_s > 0:
+            self._hold_until = time.time() + self._passive_hold_s
         if self._set_down(error) and self._wake is not None:
             self._wake.set()
 
@@ -98,6 +106,8 @@ class ServiceHealth:
         except Exception as exc:
             ok = False
             error = exc
+        if ok and time.time() < self._hold_until:
+            return
         if ok:
             await self.mark_up()
         else:

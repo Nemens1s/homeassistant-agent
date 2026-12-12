@@ -1,7 +1,9 @@
 """/api/chat (Assist, non-streaming) and /api/chat/stream (web UI, SSE).
 
-Both endpoints run the same turn: commands and LLM outages go to the
-deterministic CommandRouter, everything else is translated in, run through
+Both endpoints run the same turn: commands go to the deterministic
+CommandRouter; while the LLM is down free text tries the HassIL tier, then
+the router on the original words (lang-mt translating the reply); everything
+else is translated in, run through
 the agent and translated out. `ChatTurn` holds that shared sequence so the
 two endpoints only differ in how they deliver the answer."""
 
@@ -116,19 +118,31 @@ class ChatTurn:
         return normalize_channel(self._req.channel) == ASSIST_CHANNEL
 
     def wants_router(self) -> bool:
-        """Commands, and every message while the LLM is down, are answered
-        deterministically — before lang-mt, which may share the LLM's host."""
-        if CommandRouter.is_command(self._req.message):
-            return True
+        """Commands are answered deterministically, in English, at any time."""
+        return CommandRouter.is_command(self._req.message)
+
+    def llm_is_down(self) -> bool:
         llm_health = getattr(self._state, "llm_health", None)
         return llm_health is not None and llm_health.is_down
 
+    @property
+    def reply_language(self) -> str:
+        """The language the reply is in: English when nothing was
+        translated or translating it failed."""
+        if self.inbound is None or self.inbound.error:
+            return "en"
+        return self.inbound.language
+
     async def router_reply(self) -> Reply:
+        """The router's answer to the raw message (a command)."""
+        return await self._route(self._req.message)
+
+    async def _route(self, text: str) -> Reply:
         """The router's answer, or the generic offline reply if it fails —
         a router bug must never turn into a 500."""
         llm_health = getattr(self._state, "llm_health", None)
         try:
-            reply = await self._state.router.handle(self._req.message, self._req.thread_id)
+            reply = await self._state.router.handle(text, self._req.thread_id)
         except Exception:
             log.exception("degraded: router failed")
             reply = None
@@ -139,10 +153,52 @@ class ChatTurn:
         _set_span(self._span, **{C.GOSLING_PATH: reply.kind})
         return reply
 
-    async def translate_in(self) -> str:
-        """Translate the user's message; everything after this is English.
-        A HassIL match on the user's own words skips translation."""
-        if await self._match_hassil():
+    async def degraded_reply(self) -> Reply:
+        """Free text while the LLM is down, without the agent graph or the
+        checkpoint. A HassIL hit runs its action directly; anything else goes
+        to the router on the user's original words (action names may be
+        non-English). lang-mt runs on its own host, so it still detects the
+        language and translates the reply; it fails open."""
+        await self.resolve_context()
+        if await self.translate_in():
+            reply = await self._hassil_reply()
+        else:
+            reply = await self._route(self._req.message)
+        return await self._translate_reply(reply)
+
+    async def _hassil_reply(self) -> Reply:
+        """Never falls back to the router: the action may already have run."""
+        try:
+            reply = await self._state.router.run_hassil(self.hassil.as_call(),
+                                                        self._req.thread_id)
+        except Exception:
+            log.exception("degraded: hassil call failed")
+            reply = Reply(_INTERNAL_ERROR, "hassil")
+        if self.is_spoken:
+            reply.text = to_spoken_text(reply.text)
+        _set_span(self._span, **{C.GOSLING_PATH: "hassil"})
+        return reply
+
+    async def _translate_reply(self, reply: Reply) -> Reply:
+        """Translate a degraded reply into the user's language, keeping the
+        English in reply.text_en. lang-mt fails open, so a dead lang-mt
+        leaves the reply in English."""
+        english = reply.text
+        translated = await self._language.outbound(english, self.inbound)
+        set_language_attributes(self._span, self._language, self.inbound,
+                                reply_native=translated)
+        _set_span(self._span, **{C.GOSLING_OUTPUT_TEXT: english})
+        reply.text = translated
+        if translated != english:
+            reply.text_en = english
+        return reply
+
+    async def translate_in(self) -> bool:
+        """Translate the user's message into self.inbound; everything after
+        this is English. A HassIL match on the user's own words skips
+        translation; returns whether one did."""
+        matched = await self._match_hassil()
+        if matched:
             self.inbound = Inbound(
                 english_text=self.hassil.english,
                 language=self.hassil.language,
@@ -162,7 +218,7 @@ class ChatTurn:
             C.GOSLING_ENDPOINT: self._endpoint,
             C.GOSLING_CHANNEL: self._channel,
         })
-        return self.inbound.english_text
+        return matched
 
     async def _match_hassil(self) -> bool:
         """Match the untranslated message against the HassIL templates.
@@ -256,8 +312,8 @@ class ChatTurn:
 
     async def after_outage(self, exc: Exception) -> Reply:
         """The LLM died mid-turn: mark it down and answer in degraded mode.
-        Uses the original text on purpose: action names may be non-English,
-        and lang-mt may share the LLM's machine."""
+        The router gets the original text (action names may be
+        non-English); the reply is translated back."""
         llm_health = getattr(self._state, "llm_health", None)
         if llm_health is not None:
             llm_health.mark_down(exc)
@@ -267,9 +323,10 @@ class ChatTurn:
             text = ("I started on that, but my language model went offline before I "
                     "could finish. Check the result before trying again. "
                     + offline_message(llm_health))
-            return Reply(text, "degraded")
+            return await self._translate_reply(Reply(text, "degraded"))
         await close_dangling_turn(agent, thread_id)
-        return await self.router_reply()
+        reply = await self._route(self._req.message)
+        return await self._translate_reply(reply)
 
 
 @router.post("/api/chat", response_model=ChatResponse)
@@ -284,9 +341,16 @@ async def chat(req: ChatRequest, request: Request) -> ChatResponse:
             reply = await turn.router_reply()
             _set_span(span, **{C.GOSLING_OUTCOME: "ok"})
             return ChatResponse(reply=reply.text, degraded=True, language="en")
+        if turn.llm_is_down():
+            reply = await turn.degraded_reply()
+            _set_span(span, **{C.GOSLING_OUTCOME: "ok"})
+            return ChatResponse(reply=reply.text, request_id=turn.request_id,
+                                reply_en=reply.text_en, degraded=True,
+                                language=turn.reply_language)
 
         await turn.resolve_context()
-        english = await turn.translate_in()
+        await turn.translate_in()
+        english = turn.inbound.english_text
         configurable = {"thread_id": req.thread_id}
         configurable.update(turn.configurable())
         try:
@@ -319,7 +383,8 @@ async def chat(req: ChatRequest, request: Request) -> ChatResponse:
                 reply = await turn.after_outage(exc)
                 _set_span(span, **{C.GOSLING_OUTCOME: "llm_unavailable"})
                 return ChatResponse(reply=reply.text, request_id=turn.request_id,
-                                    degraded=True, language="en")
+                                    reply_en=reply.text_en, degraded=True,
+                                    language=turn.reply_language)
             log.exception("chat: agent run failed")
             await close_dangling_turn(state.agent, req.thread_id)
             _set_span(span, **{C.GOSLING_OUTCOME: "error", C.GOSLING_PATH: "agent"})
@@ -330,14 +395,14 @@ def _sse(event: dict) -> str:
     return f"data: {json.dumps(event, separators=(',', ':'))}\n\n"
 
 
-def _reply_frames(reply: Reply, request_id) -> list[str]:
+def _reply_frames(reply: Reply, request_id, language: str = "en") -> list[str]:
     frames = []
     for call in reply.tool_calls:
         frames.append(_sse({"type": "tool_call", "name": call["name"], "args": {}}))
         frames.append(_sse({"type": "tool_result", "name": call["name"],
                             "status": call["status"]}))
-    frames.append(_sse({"type": "done", "reply": reply.text, "reply_en": None,
-                        "language": "en", "degraded": True, "request_id": request_id}))
+    frames.append(_sse({"type": "done", "reply": reply.text, "reply_en": reply.text_en,
+                        "language": language, "degraded": True, "request_id": request_id}))
     return frames
 
 
@@ -358,9 +423,15 @@ async def chat_stream(req: ChatRequest, request: Request) -> StreamingResponse:
                     for frame in _reply_frames(reply, turn.request_id):
                         yield frame
                     return
+                if turn.llm_is_down():
+                    reply = await turn.degraded_reply()
+                    for frame in _reply_frames(reply, turn.request_id, turn.reply_language):
+                        yield frame
+                    return
 
                 await turn.resolve_context()
-                english = await turn.translate_in()
+                await turn.translate_in()
+                english = turn.inbound.english_text
                 async for event in stream_events(
                     state.agent,
                     english,
@@ -384,7 +455,7 @@ async def chat_stream(req: ChatRequest, request: Request) -> StreamingResponse:
                     elif kind == "llm_unavailable":
                         outcome = "llm_unavailable"
                         reply = await turn.after_outage(ConnectionError(event.get("error", "")))
-                        for frame in _reply_frames(reply, turn.request_id):
+                        for frame in _reply_frames(reply, turn.request_id, turn.reply_language):
                             yield frame
                     else:
                         yield _sse(event)

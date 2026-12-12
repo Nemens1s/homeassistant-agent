@@ -28,6 +28,8 @@ async def health(request: Request) -> dict:
     llm_ok = llm_snap["state"] == "up"
     fp_health = getattr(state, "fp_health", None)
     fast_path_state = fp_health.state if fp_health is not None else None
+    mt_health = getattr(state, "mt_health", None)
+    lang_mt_state = mt_health.state if mt_health is not None else None
     ws_ok = state.ws is not None and state.ws.connected
     return {
         "status": "ok" if (ha_ok and llm_ok) else "degraded",
@@ -38,6 +40,7 @@ async def health(request: Request) -> dict:
         "llm_error": llm_snap["error"],
         "provider": state.settings.llm_provider,
         "fast_path_state": fast_path_state,
+        "lang_mt_state": lang_mt_state,
         "websocket": ws_ok,
     }
 

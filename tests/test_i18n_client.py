@@ -108,3 +108,57 @@ async def test_malformed_body_raises_mt_error():
     with pytest.raises(LangMTError) as exc:
         await client.translate("x", src="auto", tgt="en", allowed=["en"])
     assert exc.value.code == "mt_error"
+
+
+class Health:
+    def __init__(self, down=False):
+        self.is_down = down
+        self.marked = []
+
+    def mark_down(self, error=None):
+        self.marked.append(error)
+        self.is_down = True
+
+
+async def test_known_down_skips_the_call():
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(200, json={"text": "x", "src": "en"})
+
+    client = _client(handler)
+    client.health = Health(down=True)
+    with pytest.raises(LangMTError) as err:
+        await client.translate("hallo", src="auto", tgt="en", allowed=["en", "de"])
+    assert err.value.code == "mt_down"
+    assert calls == []
+
+
+async def test_refused_connection_marks_down():
+    def handler(request):
+        raise httpx.ConnectError("refused")
+
+    client = _client(handler)
+    client.health = Health()
+    with pytest.raises(LangMTError) as err:
+        await client.translate("hallo", src="auto", tgt="en", allowed=["en", "de"])
+    assert err.value.code == "mt_unavailable"
+    assert len(client.health.marked) == 1
+
+
+async def test_server_error_marks_down_but_bad_request_does_not():
+    statuses = [503, 422]
+
+    def handler(request):
+        return httpx.Response(statuses.pop(0), text="nope")
+
+    client = _client(handler)
+    client.health = Health()
+    with pytest.raises(LangMTError):
+        await client.translate("hallo", src="auto", tgt="en", allowed=["en", "de"])
+    assert len(client.health.marked) == 1
+    client.health.is_down = False
+    with pytest.raises(LangMTError):
+        await client.translate("hallo", src="auto", tgt="en", allowed=["en", "de"])
+    assert len(client.health.marked) == 1

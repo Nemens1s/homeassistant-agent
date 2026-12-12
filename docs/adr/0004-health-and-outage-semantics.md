@@ -1,7 +1,7 @@
 # ADR 0004 — Health checks and LLM outage semantics
 
 - Status: accepted · Recorded: 2026-12-09
-- Code: `app/api/system.py`, `app/agent/llm.py`, `app/agent/llm_health.py`, `app/health.py`, `app/agent/streaming.py`, `app/api/chat.py`
+- Code: `app/api/system.py`, `app/agent/llm.py`, `app/agent/llm_health.py`, `app/health.py`, `app/agent/streaming.py`, `app/api/chat.py`, `app/degraded/router.py`, `app/i18n/client.py`, `app/main.py`
 
 ## Decision
 - `/api/health` is ALWAYS HTTP 200. The Supervisor watchdog restarts the add-on on any other status; a 503 during an LLM outage would restart-loop the add-on while degraded mode is what should answer. The body carries the real state; trackers are read, never probed, there.
@@ -11,3 +11,5 @@
 - After a failed model call, the text is NOT re-run through the degraded router: an action may already have run, and re-routing could fire it twice.
 - The stream ends with an explanation, not a cut — the browser would only show a network error. Non-outage failures return a spoken-friendly message (Assist speaks it instead of an error tone).
 - An `auto` provider unidentified at boot is re-resolved once; an explicit provider never changes. In-flight runs finish on the old agent.
+- Each dependency's health is its own. The LLM, the fast path (Needle) and lang-mt may run on different hosts, so an LLM outage never implies the others are down: while the LLM is down, free text still goes through the fast path, and lang-mt still detects the language and translates the reply (the router itself gets the original words: action names may be non-English). Each fails open on its own — a dead lang-mt means an English reply, a dead fast path means the fuzzy matcher. Commands stay English and skip lang-mt. lang-mt has its own `ServiceHealth` (`mt_health`, probing `/healthz`); while it is down the client skips the call at once (`mt_down`) instead of waiting out `lang_mt_timeout_s`, and a timeout, refused connection or 5xx marks it down. `/healthz` is a cheap route that answers while translation hangs, so a passive mark-down holds for 30 s (`passive_hold_s`) before a passing probe may bring it back up. `/api/health` reports it as `lang_mt_state`.
+- While the LLM is down, the HassIL tier runs before the router, on the untranslated text; a hit runs `trigger_action` through the router's `ToolRunner` (gate + audit), never the agent graph or the checkpoint, and is never retried through the router (the action may have run).

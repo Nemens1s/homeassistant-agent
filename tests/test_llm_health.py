@@ -5,6 +5,7 @@ from langgraph.errors import GraphRecursionError
 from app.agent import llm_health
 from app.agent.llm_health import (
     build_fast_path_probe,
+    build_lang_mt_probe,
     build_llm_probe,
     is_fast_path_outage,
     is_llm_outage,
@@ -74,6 +75,13 @@ async def test_probe_connection_error_is_down():
 async def test_fast_path_probe():
     up = build_fast_path_probe("http://needle:8000/", _client({"/health": 200}))
     down = build_fast_path_probe("http://needle:8000", _client({"/health": httpx.ConnectError("x")}))
+    assert await up() is True
+    assert await down() is False
+
+
+async def test_lang_mt_probe_hits_healthz():
+    up = build_lang_mt_probe("http://mt:8000/", _client({"/healthz": 200}))
+    down = build_lang_mt_probe("http://mt:8000", _client({"/healthz": httpx.ConnectError("x")}))
     assert await up() is True
     assert await down() is False
 
