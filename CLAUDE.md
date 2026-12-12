@@ -89,7 +89,9 @@ class in `app/config.py`; in the addon container it reads
   `ReplyStyleMiddleware` (between those two) acts only on the `assist`
   channel (`RunScope.channel`): a constant spoken-answer line on the user
   turn, and a 500-token `max_tokens` (via `model_settings`, llama.cpp only)
-  on calls that follow a tool result.
+  on calls that follow a tool result. The prompt line is only a hint: every
+  `assist` reply (agent and command router) is also stripped of markdown in
+  code by `api/spoken.py` in `ChatTurn`, before translation.
 - `i18n/` — the language adapter at the HTTP edge (off by default,
   `language_layer_enabled`). `inbound()` translates the user's message to
   English before the agent runs, `outbound()` translates the reply back, via
