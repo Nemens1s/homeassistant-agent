@@ -172,6 +172,9 @@ class in `app/config.py`; in the addon container it reads
   WS command allowlists.
 - Tool output is always `ToolResult...to_json()` compact JSON — never
   `str(dict)`, never raw exceptions.
+- Prompt rules are hints, code is the guarantee: anything code can check or
+  enforce (format, markdown, ids in replies, ranges) gets a deterministic
+  guard in the same PR as the prompt line (`docs/adr/0012`).
 - langchain v1 API only (`create_agent`, `langchain.agents.middleware`);
   verify API details against the installed venv (`inspect`), don't trust
   training data — this has bitten before.
