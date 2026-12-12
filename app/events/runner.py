@@ -24,13 +24,13 @@ from app.agent.history import close_stopped_turn
 from app.agent.run_scope import scope_configurable
 from app.tools import registry
 from app.tools.adapter import LoopGuard, to_structured_tool
+from app.tools.helpers.confirmations import build_confirmation, display_action_name
 
 log = logging.getLogger("agent.events")
 
 EVENTS_THREAD_ID = "events"
 _NOTIFY_LIMIT = 500
 _ACTION_TOOLS = ("trigger_action", "notify_user")
-_ALIAS_PREFIX = "AI Action:"
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,8 +94,8 @@ class EventRunner:
             name = ((state or {}).get("attributes") or {}).get("friendly_name")
         except Exception:
             name = None
-        if name and name.lower().startswith(_ALIAS_PREFIX.lower()):
-            name = name[len(_ALIAS_PREFIX):].strip()
+        if name:
+            name = display_action_name(name)
         return name or "the scheduled action"
 
     async def _run_direct_safely(self, note) -> None:
@@ -124,7 +124,8 @@ class EventRunner:
             if envelope.get("status") == "ok":
                 result = f"{name} ✓"
                 if self._settings.event_confirmations_enabled:
-                    sentences.append(f"Done: {name}.")
+                    confirmation = (envelope.get("data") or {}).get("confirmation")
+                    sentences.append(confirmation or build_confirmation(name, note.action_params))
             else:
                 outcome = "failed"
                 message = (envelope.get("error") or {}).get("message") or "unknown error"

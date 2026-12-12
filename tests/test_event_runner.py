@@ -107,7 +107,7 @@ async def test_action_runs_directly_without_llm(store):
     await runner.run(STATE_TRIGGER, [note])
     assert ("script", "ai_action_stop_vacuum", {}) in rest.calls
     assert agent.calls == []
-    assert _notifications(rest) == ["Done: Stop Vacuum."]
+    assert _notifications(rest) == ["Stop vacuum."]
     assert _outcome(store, note.id) == ("done", "Stop Vacuum ✓")
 
 
@@ -158,7 +158,7 @@ async def test_action_and_reminder_send_one_notification(store):
     note = _add(store, action=STOP, reminder="Tidy up the floor.")
     runner, _ = _runner(store, rest)
     await runner.run(STATE_TRIGGER, [note])
-    assert _notifications(rest) == ["Done: Stop Vacuum. Reminder: Tidy up the floor."]
+    assert _notifications(rest) == ["Stop vacuum. Reminder: Tidy up the floor."]
 
 
 async def test_long_reminder_is_truncated(store):
@@ -312,7 +312,7 @@ async def test_ai_action_alias_prefix_is_stripped_from_the_name(store):
     note = _add(store, action=STOP)
     runner, _ = _runner(store, rest)
     await runner.run(STATE_TRIGGER, [note])
-    assert _notifications(rest) == ["Done: Stop Vacuum."]
+    assert _notifications(rest) == ["Stop vacuum."]
     assert _outcome(store, note.id) == ("done", "Stop Vacuum ✓")
 
 

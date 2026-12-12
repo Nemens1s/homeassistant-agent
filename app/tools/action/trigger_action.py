@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 
 from app.tools.base import Tier, ToolDefinition, ToolResult
 from app.tools.helpers.actions import check_action
+from app.tools.helpers.confirmations import confirm_action
 from app.tools.registry import register
 
 
@@ -33,11 +34,13 @@ async def handler(params: Params, ctx) -> ToolResult:
 
     state = await ctx.rest.get_state(entity_id)
     attributes = state.get("attributes", {})
+    name = attributes.get("friendly_name", "")
     return ToolResult.ok({
         "entity_id": entity_id,
-        "name": attributes.get("friendly_name", ""),
+        "name": name,
         "triggered": True,
         "last_triggered": attributes.get("last_triggered"),
+        "confirmation": await confirm_action(ctx, entity_id, name, params.params),
     })
 
 

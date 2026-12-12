@@ -178,8 +178,7 @@ async def test_params_included_in_reply_text():
     )
     tm = ToolMessage(content=ok, tool_call_id=call_id, name="trigger_action")
     resp = await mw.awrap_model_call(_request([HumanMessage("x"), ai_msg, tm]), _fail_handler)
-    assert "room: living_room" in resp.content
-    assert "percentage: 20" in resp.content
+    assert resp.content == "Set brightness, Living Room, 20."
 
 
 @pytest.mark.asyncio

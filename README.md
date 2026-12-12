@@ -197,6 +197,23 @@ normal agent on any network error, a low-confidence decision, or no match.
 | `fast_path_url` | `` | Base URL of the remote fast-path service |
 | `fast_path_confidence_threshold` | `0.0` | Fire only at/above this confidence |
 
+### Confirmations
+
+When an action runs without the LLM (fast path, exact match, template
+commands, command mode, scheduled tasks), the reply is one short sentence.
+Set its wording per action with a `SAY:` clause in the HA description;
+`{field}` placeholders are the script's field names, and a room field's area
+id is said as the area's name:
+
+```yaml
+description: "Turns on a room's lights. NEEDLE: turn the lights on in a room. SAY: {room} lights are on."
+```
+
+The clause runs to the next marker or the end of the line, and is never sent
+to the fast-path service. Without one, or when a placeholder has no value,
+the reply is the action's name and its values: "Lights on, Living Room."
+Entity ids and other raw values are never said.
+
 ## Degraded mode (LLM offline)
 
 Gosling probes its LLM server (llama.cpp `/health`,

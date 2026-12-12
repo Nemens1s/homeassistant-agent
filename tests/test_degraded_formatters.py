@@ -17,7 +17,7 @@ ROWS = [
 
 def test_display_action_name_strips_prefix_and_falls_back_to_entity_id():
     assert display_action_name("AI Action: Stop Vacuum") == "Stop Vacuum"
-    assert display_action_name("", "script.ai_action_stop_vacuum") == "action stop vacuum"
+    assert display_action_name("", "script.ai_action_stop_vacuum") == "stop vacuum"
 
 
 def test_sorted_action_rows_by_display_name():
@@ -49,8 +49,8 @@ def test_format_did_you_mean_uses_actions_numbering():
 
 def test_format_trigger_ok_and_error():
     ok = {"status": "ok", "data": {"triggered": True}}
-    assert format_trigger(ok, "Lights On", {}) == "Done — triggered Lights On."
-    assert format_trigger(ok, "Dim", {"level": 30}) == "Done — triggered Dim (level: 30)."
+    assert format_trigger(ok, "Lights On", {}) == "Lights on."
+    assert format_trigger(ok, "Dim", {"level": 30}) == "Dim, 30."
     refused = {"status": "error", "error": {"code": "ai_disabled", "message": "AI-triggered actions are turned off at the home level."}}
     assert format_trigger(refused, "Lights On", {}).startswith("AI-triggered actions are turned off")
 

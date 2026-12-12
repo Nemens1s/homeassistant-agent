@@ -49,7 +49,10 @@ class in `app/config.py`; in the addon container it reads
 - `tools/helpers/` — reusable utilities shared across tool modules (register
   nothing): `timerange.py` (range parsing),
   `lookups.py` (area/device/entity resolution over HA registries — e.g.
-  `resolve_area`, `entity_area_ids`, `device_name`). Not `tools/registry.py`,
+  `resolve_area`, `entity_area_ids`, `device_name`), `confirmations.py`
+  (the one action-confirmation sentence: `SAY:` template, else name +
+  humanised values; trigger_action returns it as `data.confirmation`).
+  Not `tools/registry.py`,
   which is the tool catalogue.
 - `ha/rest.py` — httpx client: GETs plus exactly one write method,
   `call_service`, which refuses any domain outside the allowlist it was

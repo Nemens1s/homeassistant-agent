@@ -11,7 +11,14 @@ import re
 import time
 from dataclasses import dataclass, field
 
-from app.constants import AI_AUTOMATION_PREFIX, AI_SCRIPT_PREFIX, EXACT_MATCH_MARKER, FAST_PATH_MARKERS
+from app.constants import (
+    AI_AUTOMATION_PREFIX,
+    AI_SCRIPT_PREFIX,
+    EXACT_MATCH_MARKER,
+    FAST_PATH_MARKERS,
+    INTENT_MARKER,
+    SAY_MARKER,
+)
 from app.ha.websocket import ws_is_ready
 from app.intents.mapping import parse_intent_clauses, strip_intent_clauses
 
@@ -24,6 +31,7 @@ class MenuItem:
     parameters: dict = field(default_factory=dict)
     exact_match: bool = False
     intents: tuple = ()
+    say: str = ""
     enabled: bool = True
 
 
@@ -52,6 +60,28 @@ def exact_match_opt_in(ha_description: str) -> bool:
     return bool(_EXACT_MATCH.search(ha_description))
 
 
+_CLAUSE_ENDS = []
+for _marker in (*FAST_PATH_MARKERS, INTENT_MARKER, EXACT_MATCH_MARKER):
+    _CLAUSE_ENDS.append(re.escape(_marker))
+_CLAUSE_END = "|".join(_CLAUSE_ENDS)
+_SAY = re.compile(
+    r"(?<![\w-])" + re.escape(SAY_MARKER) + r"[ \t]*(.*?)[ \t]*(?=" + _CLAUSE_END + r"|\n|$)"
+)
+
+
+def say_template(ha_description: str) -> str:
+    """The `SAY:` confirmation template: the text after the marker, up to the
+    next marker or the end of the line."""
+    found = _SAY.search(ha_description or "")
+    if found is None:
+        return ""
+    return found.group(1).strip()
+
+
+def strip_say_clause(ha_description: str) -> str:
+    return _SAY.sub("", ha_description)
+
+
 def fast_path_opt_in(ha_description: str) -> bool:
     for marker in FAST_PATH_MARKERS:
         if marker in ha_description:
@@ -60,7 +90,7 @@ def fast_path_opt_in(ha_description: str) -> bool:
 
 
 def needle_description(ha_description: str) -> str:
-    text = strip_intent_clauses(_EXACT_MATCH.sub("", ha_description))
+    text = strip_intent_clauses(_EXACT_MATCH.sub("", strip_say_clause(ha_description)))
     for marker in FAST_PATH_MARKERS:
         if marker in text:
             return text.split(marker)[-1].strip()
@@ -203,6 +233,7 @@ class MenuProvider:
                 parameters=self._params_cache.get(entity_id, {}),
                 exact_match=exact_match_opt_in(description),
                 intents=tuple(parse_intent_clauses(description, entity_id)),
+                say=say_template(description),
                 enabled=enabled,
             ))
         items.sort(key=_by_id)
