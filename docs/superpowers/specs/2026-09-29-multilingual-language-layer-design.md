@@ -336,6 +336,7 @@ The current "Gosling / Russian" pipeline, which uses Whisper translate, stays as
 |`language_layer_enabled: false`|Identical to today; `lang-mt` never called|
 |`lang-mt` unreachable or timeout|Inbound: original text goes to the agent. Outbound: English reply. `gosling.lang.error` is set.|
 |Placeholder lost in translation|`lang-mt` returns 422; the adapter falls back to the untranslated text for that direction|
+|LLM down, `lang-mt` up|The router gets the original words; its reply is still translated (the services run on separate hosts; ADR 0004)|
 |Low detection confidence|Thread prior, then `default_language`|
 |TTS router cannot detect|`default` voice (en)|
 |ASUS box down|Voice STT/TTS and the LLM are already down in this case. Chat without the adapter behaves as today.|

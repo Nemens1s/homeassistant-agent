@@ -1,4 +1,4 @@
-"""LLM- and fast-path-specific health pieces: the probes ServiceHealth runs,
+"""LLM-, fast-path- and lang-mt-specific health pieces: the probes ServiceHealth runs,
 the rule for which exceptions mean "the service is down" (as opposed to "the
 model answered badly"), and re-resolving an `auto` provider that could not be
 identified at boot."""
@@ -96,6 +96,15 @@ def build_llm_probe(settings: Settings, client: httpx.AsyncClient, unresolved: b
 
 def build_fast_path_probe(url: str, client: httpx.AsyncClient) -> Probe:
     urls = [url.rstrip("/") + "/health"]
+
+    async def probe() -> bool:
+        return await _any_ok(client, urls)
+
+    return probe
+
+
+def build_lang_mt_probe(url: str, client: httpx.AsyncClient) -> Probe:
+    urls = [url.rstrip("/") + "/healthz"]
 
     async def probe() -> bool:
         return await _any_ok(client, urls)

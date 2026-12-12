@@ -14,7 +14,7 @@ import logging
 from collections import OrderedDict
 from dataclasses import dataclass, field
 
-from app.i18n.client import LangMTClient, LangMTError
+from app.i18n.client import MT_DOWN, LangMTClient, LangMTError
 from app.i18n.detect import LOCAL_MIN_CONFIDENCE, MIN_WORDS
 from app.i18n.glossary import PLACEHOLDER_RE, Glossary
 from app.telemetry import conventions as C
@@ -22,6 +22,14 @@ from app.telemetry import conventions as C
 log = logging.getLogger("agent.i18n")
 
 _MAX_PRIORS = 500
+
+def _log_failure(message: str, code: str) -> None:
+    """A skip while lang-mt is known to be down is expected on every request;
+    the tracker already logged the transition once."""
+    if code == MT_DOWN:
+        log.debug(message, code)
+        return
+    log.warning(message, code)
 
 
 @dataclass
@@ -108,6 +116,10 @@ class LanguageAdapter:
         """Swap in a rebuilt glossary. One assignment, so a request in flight
         keeps whichever glossary it read first."""
         self._glossary = glossary
+
+    def attach_health(self, health) -> None:
+        """Let the lang-mt client skip calls while *health* says it is down."""
+        self._client.health = health
 
     def remember_language(self, thread_id: str, language: str) -> None:
         """Record a thread's language learned without inbound() (a HassIL
@@ -203,7 +215,7 @@ class LanguageAdapter:
                 prior=prior,
             )
         except LangMTError as exc:
-            log.warning("lang: inbound failed (%s) — passing the original text through", exc.code)
+            _log_failure("lang: inbound failed (%s) — passing the original text through", exc.code)
             return Inbound(
                 english_text=text,
                 language=prior or self._default_language,
@@ -280,7 +292,7 @@ class LanguageAdapter:
                 protected_text, src=language, tgt="en", allowed=self._languages
             )
         except LangMTError as exc:
-            log.warning("lang: inbound retry failed (%s)", exc.code)
+            _log_failure("lang: inbound retry failed (%s)", exc.code)
             return protected_text, False, exc.code
         return retry.text, retry.translated, None
 
@@ -301,7 +313,7 @@ class LanguageAdapter:
     async def _outbound(self, reply_en: str, inbound: Inbound) -> str:
         reply, error = await self._from_english(reply_en, inbound.language)
         if error is not None:
-            log.warning("lang: outbound failed (%s) — replying in English", error)
+            _log_failure("lang: outbound failed (%s) — replying in English", error)
             inbound.error = error
         return reply
 
@@ -334,7 +346,7 @@ class LanguageAdapter:
                 protected.text, src=src, tgt="en", allowed=self._languages
             )
         except LangMTError as exc:
-            log.warning("lang: to_english failed (%s) — keeping the original text", exc.code)
+            _log_failure("lang: to_english failed (%s) — keeping the original text", exc.code)
             return text, "en"
         if result.src == "en" or not result.translated:
             return text, "en"
@@ -347,7 +359,7 @@ class LanguageAdapter:
             return text
         translated, error = await self._from_english(text, language)
         if error is not None:
-            log.warning("lang: from_english failed (%s) — sending English", error)
+            _log_failure("lang: from_english failed (%s) — sending English", error)
         return translated
 
     async def aclose(self) -> None:

@@ -309,11 +309,13 @@ def test_health_reports_tracker_state_and_stays_200():
         resp = client.get("/api/health")
     body = resp.json()
     assert resp.status_code == 200
-    for key in ("llm_state", "llm_since", "llm_error", "provider", "fast_path_state"):
+    for key in ("llm_state", "llm_since", "llm_error", "provider", "fast_path_state",
+                "lang_mt_state"):
         assert key in body
     assert body["llm_state"] in ("unknown", "down")
     assert body["llm"] is False
     assert body["fast_path_state"] is None
+    assert body["lang_mt_state"] is None
 
 
 def test_health_llm_true_when_tracker_up():

@@ -6,6 +6,20 @@ produces: the next patch by default (the bump workflow sets it), or a
 minor/major version set by hand in `pyproject.toml` + `config.yaml`
 (the workflow then leaves it alone).
 
+## 0.5.10
+
+### Changed
+
+- While the language model is offline, template commands (the HassIL tier)
+  still work in every configured language: a matching sentence runs its
+  action directly instead of getting the "offline" reply.
+- The language model, the fast path and the translation service are now
+  treated as independent: while the language model is offline, replies are
+  still translated, and the fast path is still used. If the
+  translation service is down too, the reply comes back in English at once:
+  the translation service now has its own health check (`lang_mt_state` in
+  `/api/health`), so a known-down service is skipped instead of waited on.
+
 ## 0.5.9
 
 ### Changed

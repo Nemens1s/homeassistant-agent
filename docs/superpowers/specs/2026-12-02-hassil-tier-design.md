@@ -113,10 +113,17 @@ path is `hassil`; telemetry migration 5 keeps them out of the model's tool
 choices. The root span gets `gosling.hassil.intent` and
 `gosling.hassil.language`; `gosling.lang.detected` is the matched language.
 
-## Out of scope
+## While the LLM is down
 
-Matching while the LLM is down (the degraded router answers first today) is
-follow-up task 14.
+The edge matches before the degraded router (commands still go straight to
+it). A hit runs `trigger_action` through `CommandRouter.run_hassil` — the
+router's `ToolRunner`, so the gate and audit apply, no graph, no
+checkpoint — and replies with the same templated sentence, `degraded: true`,
+`gosling.path=hassil`. The reply is translated by lang-mt, which has its own
+host and health; if it fails the reply is English. A miss goes to the router
+on the original words; its reply is translated the same way.
+
+## Out of scope
 
 Reads (`HassGetState`), replacing Needle, compound sentences, HA's
 `conversation` integration, and the "natural confirmation" replies (the
