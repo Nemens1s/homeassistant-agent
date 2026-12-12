@@ -75,7 +75,7 @@ async def test_exact_action_name_gives_synthetic_call_then_templated_reply():
     result = ToolMessage(content=json.dumps({"status": "ok"}), tool_call_id=call["id"])
     messages = [HumanMessage("stop vacuum"), synthetic, result]
     reply = await mw.awrap_model_call(_request(messages), _fail_handler)
-    assert reply.content == "Stop vacuum."
+    assert reply.content == "Ran Stop Vacuum."
 
 
 @pytest.mark.asyncio

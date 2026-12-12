@@ -24,7 +24,7 @@ from app.agent.history import close_stopped_turn
 from app.agent.run_scope import scope_configurable
 from app.tools import registry
 from app.tools.adapter import LoopGuard, to_structured_tool
-from app.tools.helpers.confirmations import build_confirmation, display_action_name
+from app.tools.helpers.confirmations import confirmation_of, display_action_name
 
 log = logging.getLogger("agent.events")
 
@@ -124,8 +124,7 @@ class EventRunner:
             if envelope.get("status") == "ok":
                 result = f"{name} ✓"
                 if self._settings.event_confirmations_enabled:
-                    confirmation = (envelope.get("data") or {}).get("confirmation")
-                    sentences.append(confirmation or build_confirmation(name, note.action_params))
+                    sentences.append(confirmation_of(envelope, name, note.action_params))
             else:
                 outcome = "failed"
                 message = (envelope.get("error") or {}).get("message") or "unknown error"

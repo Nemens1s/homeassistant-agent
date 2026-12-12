@@ -55,7 +55,7 @@ async def _goes_to_model(messages, context=None) -> bool:
 @pytest.mark.asyncio
 async def test_single_ok_trigger_is_templated_without_model_call():
     resp = await ActionReplyMiddleware().awrap_model_call(_request(_thread()), _fail_handler)
-    assert resp.content == "Lights on."
+    assert resp.content == "Ran Lights On."
     assert resp.response_metadata == {"templated_reply": True}
 
 
@@ -63,21 +63,21 @@ async def test_single_ok_trigger_is_templated_without_model_call():
 async def test_model_params_are_not_echoed():
     messages = _thread(calls=[_call(params={"target": "light.kitchen_ceiling"})])
     resp = await ActionReplyMiddleware().awrap_model_call(_request(messages), _fail_handler)
-    assert resp.content == "Lights on."
+    assert resp.content == "Ran Lights On."
 
 
 @pytest.mark.asyncio
 async def test_name_falls_back_to_entity_id():
     messages = _thread(envelope=_ok(name=""))
     resp = await ActionReplyMiddleware().awrap_model_call(_request(messages), _fail_handler)
-    assert resp.content == "Lights on."
+    assert resp.content == "Ran Lights On."
 
 
 @pytest.mark.asyncio
 async def test_trailing_full_stop_is_not_a_cue():
     messages = _thread(text="Turn on the lights.")
     resp = await ActionReplyMiddleware().awrap_model_call(_request(messages), _fail_handler)
-    assert resp.content == "Lights on."
+    assert resp.content == "Ran Lights On."
 
 
 @pytest.mark.asyncio
@@ -125,7 +125,7 @@ async def test_multi_target_request_without_all_param_goes_to_model(text):
 async def test_all_request_with_all_param_is_templated():
     messages = _thread(text="close all the blinds", calls=[_call(params={"room": "all"})])
     resp = await ActionReplyMiddleware().awrap_model_call(_request(messages), _fail_handler)
-    assert resp.content == "Lights on."
+    assert resp.content == "Ran Lights On."
 
 
 @pytest.mark.asyncio
@@ -153,5 +153,5 @@ def test_fast_path_templated_reply_is_marked():
         ToolMessage(content='{"status":"ok"}', tool_call_id="fastpath-1"),
     ]
     resp = templated_reply(messages)
-    assert resp.content == "Night."
+    assert resp.content == "Ran Night."
     assert resp.response_metadata == {"templated_reply": True}

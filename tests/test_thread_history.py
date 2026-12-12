@@ -217,7 +217,7 @@ async def test_ran_action_this_turn_true_after_templated_reply(monkeypatch):
     config = {"configurable": {"thread_id": "t-tpl"}, "recursion_limit": 15}
     result = await agent.ainvoke(
         {"messages": [{"role": "user", "content": "open the garage door"}]}, config=config)
-    assert result["messages"][-1].content == "Open garage door."
+    assert result["messages"][-1].content == "Ran Open Garage Door."
     assert rest.calls == [("script", "ai_open_garage_door")]
     assert await ran_action_this_turn(agent, "t-tpl") is True
     registry._reset_for_tests()

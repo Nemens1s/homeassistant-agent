@@ -22,7 +22,8 @@ from app.degraded.commands import (
     list_action_rows,
     run_action_row,
 )
-from app.degraded.formatters import display_action_name, format_did_you_mean, format_trigger
+from app.degraded.formatters import format_did_you_mean, format_trigger
+from app.tools.helpers.confirmations import display_action_name
 from app.degraded.matcher import match_action
 from app.degraded.tools import ToolRunner
 

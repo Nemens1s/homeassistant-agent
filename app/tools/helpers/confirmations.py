@@ -2,13 +2,16 @@
 
 trigger_action puts it in its ok envelope (`data.confirmation`); the fast
 path, the action matcher, the HassIL tier, the templated agent reply, the
-degraded router and the event runner all read it from there.
+degraded router and the event runner all read it through
+`confirmation_of`.
 
 Wording, in order: the action's `SAY:` template from its HA description
-(placeholders are the script's field names), else `<Action name>, <values>.`
-The sentence is short, present tense, with no dash or parentheses, so it
-reads well through TTS and lang-mt, and it never holds an entity_id or a
-snake_case value: area ids become area names, other ids are dropped.
+(placeholders are the script's field names), else `Ran <Action name>,
+<values>.` The sentence is short, with no dash or parentheses, so it reads
+well through TTS and lang-mt. It never holds a raw id: a value is said only
+when it is an area id (said as the area's name), one of the field's own
+options, a number, a yes/no, or a short phrase with no id in it. Anything
+else, such as a long message the model passed, is left out.
 """
 
 from __future__ import annotations
@@ -20,16 +23,17 @@ from app.ha.websocket import ws_is_ready
 
 ALIAS_PREFIX = "AI Action:"
 
-_ENTITY_ID = re.compile(r"^[a-z_]+\.[a-z0-9_]+$")
+_ID_INSIDE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z0-9_]+")
+_HEX_ID = re.compile(r"\b[0-9a-fA-F]{12,}\b")
 _SNAKE_CASE = re.compile(r"^[a-z0-9]+(_[a-z0-9]+)+$")
+_MAX_FREE_TEXT_CHARS = 30
+_MAX_FREE_TEXT_WORDS = 4
 _UNITS = (
-    ("%", "percent"),
-    ("°c", "degrees"),
-    ("°f", "degrees"),
-    ("percent", "percent"),
-    ("degrees", "degrees"),
-    ("minutes", "minutes"),
-    ("seconds", "seconds"),
+    (re.compile(r"%|\bpercent(age)?\b", re.IGNORECASE), "percent", "percent"),
+    (re.compile(r"°\s*[CF]\b|\bdegrees?\b", re.IGNORECASE), "degree", "degrees"),
+    (re.compile(r"\bminutes?\b", re.IGNORECASE), "minute", "minutes"),
+    (re.compile(r"\bseconds?\b", re.IGNORECASE), "second", "seconds"),
+    (re.compile(r"\bhours?\b", re.IGNORECASE), "hour", "hours"),
 )
 _FALLBACK = "The action ran."
 
@@ -46,53 +50,59 @@ def display_action_name(name: str, entity_id: str = "") -> str:
         if local.startswith(prefix):
             local = local[len(prefix):]
             break
-    return local.replace("_", " ")
+    return local.replace("_", " ").title()
 
 
-def _unit(field_description: str) -> str:
-    lowered = (field_description or "").lower()
-    for marker, word in _UNITS:
-        if marker in lowered:
-            return word
-    return ""
+def _unit(field_description: str) -> tuple[str, str] | None:
+    """(singular, plural) when the description names exactly one unit."""
+    found = []
+    for pattern, singular, plural in _UNITS:
+        if pattern.search(field_description or ""):
+            found.append((singular, plural))
+    if len(found) != 1:
+        return None
+    return found[0]
 
 
-def humanise_value(value, areas: dict[str, str], field_description: str = "") -> str:
+def _number_text(value) -> str:
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value)
+
+
+def _holds_an_id(text: str) -> bool:
+    return bool(_ID_INSIDE.search(text) or _HEX_ID.search(text))
+
+
+def humanise_value(value, areas: dict[str, str], field_schema: dict | None = None) -> str:
     """One param value as words, or "" when it must not be said."""
+    schema = field_schema or {}
     if isinstance(value, bool):
-        return ""
+        if value:
+            return "on"
+        return "off"
     if isinstance(value, (int, float)):
-        unit = _unit(field_description)
-        if unit:
-            return f"{value} {unit}"
-        return str(value)
+        text = _number_text(value)
+        unit = _unit(schema.get("description") or "")
+        if unit is None:
+            return text
+        if value == 1:
+            return f"{text} {unit[0]}"
+        return f"{text} {unit[1]}"
     if not isinstance(value, str):
         return ""
     text = value.strip()
     if text in areas:
         return areas[text]
-    if _ENTITY_ID.match(text):
+    if _holds_an_id(text):
         return ""
+    is_option = text in (schema.get("enum") or [])
+    if not is_option:
+        if len(text) > _MAX_FREE_TEXT_CHARS or len(text.split()) > _MAX_FREE_TEXT_WORDS:
+            return ""
     if _SNAKE_CASE.match(text):
         return text.replace("_", " ").title()
     return text
-
-
-def _sentence_case(name: str) -> str:
-    """"Lights On" -> "Lights on"; a name with any lowercase word is kept."""
-    words = name.split()
-    for word in words:
-        if not word[:1].isupper():
-            return name
-    if len(words) < 2:
-        return name
-    rest = []
-    for word in words[1:]:
-        if word.isupper():
-            rest.append(word)
-        else:
-            rest.append(word.lower())
-    return " ".join([words[0]] + rest)
 
 
 def _finish(text: str) -> str:
@@ -125,27 +135,35 @@ def _from_template(template: str, values: dict[str, str]) -> str | None:
 
 def build_confirmation(name: str, params: dict | None = None, template: str = "",
                        areas: dict[str, str] | None = None,
-                       field_descriptions: dict[str, str] | None = None) -> str:
-    """The confirmation sentence. *name* is a display name, never an id."""
+                       fields: dict[str, dict] | None = None) -> str:
+    """The confirmation sentence. *name* is a display name, never an id;
+    *fields* is the script's JSON-Schema `properties`."""
     areas = areas or {}
-    field_descriptions = field_descriptions or {}
+    fields = fields or {}
     values = {}
     for key, value in (params or {}).items():
-        values[key] = humanise_value(value, areas, field_descriptions.get(key, ""))
+        values[key] = humanise_value(value, areas, fields.get(key))
     if template:
         rendered = _from_template(template, values)
         if rendered is not None:
             return _finish(rendered)
-    parts = []
-    label = _sentence_case(display_action_name(name))
-    if label:
-        parts.append(label)
+    label = display_action_name(name)
+    if not label:
+        return _FALLBACK
+    parts = ["Ran " + label]
     for value in values.values():
         if value:
             parts.append(value)
-    if not parts:
-        return _FALLBACK
     return _finish(", ".join(parts))
+
+
+def confirmation_of(envelope: dict, name: str, params: dict | None = None) -> str:
+    """An ok trigger_action envelope's confirmation, else one built from
+    *name* and *params* (an envelope from before the field existed)."""
+    confirmation = (envelope.get("data") or {}).get("confirmation")
+    if confirmation:
+        return confirmation
+    return build_confirmation(name, params)
 
 
 async def _area_names(ctx) -> dict[str, str]:
@@ -163,13 +181,15 @@ async def _area_names(ctx) -> dict[str, str]:
     return names
 
 
-async def _menu_item(ctx, entity_id: str):
+def _menu_item(ctx, entity_id: str):
+    """The action's menu item from the shared menu's last fetch. Never
+    fetches: the action already ran, and a menu rebuild costs one HA call
+    per action. Before the first fetch the wording is just generic."""
     menu_provider = getattr(ctx, "action_menu", None)
     if menu_provider is None:
         return None
-    try:
-        menu = await menu_provider.get()
-    except Exception:
+    menu = menu_provider.cached()
+    if menu is None:
         return None
     for item in menu.items:
         if item.entity_id == entity_id:
@@ -180,14 +200,12 @@ async def _menu_item(ctx, entity_id: str):
 async def confirm_action(ctx, entity_id: str, name: str, params: dict | None = None) -> str:
     """The confirmation for *entity_id* run with *params*. Never raises: a
     missing menu or area registry only makes the wording more generic."""
-    item = await _menu_item(ctx, entity_id)
+    item = _menu_item(ctx, entity_id)
     template = ""
-    field_descriptions = {}
+    fields = {}
     if item is not None:
         template = item.say
-        properties = (item.parameters or {}).get("properties") or {}
-        for key, schema in properties.items():
-            field_descriptions[key] = (schema or {}).get("description") or ""
+        fields = (item.parameters or {}).get("properties") or {}
     areas = await _area_names(ctx)
     label = display_action_name(name, entity_id)
-    return build_confirmation(label, params, template, areas, field_descriptions)
+    return build_confirmation(label, params, template, areas, fields)

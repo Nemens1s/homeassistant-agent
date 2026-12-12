@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from app.tools.helpers.confirmations import ALIAS_PREFIX, build_confirmation, display_action_name
+from app.tools.helpers.confirmations import confirmation_of, display_action_name
 
 _ERROR_TEXT = {
     "ha_unreachable": "Couldn't reach Home Assistant.",
@@ -61,10 +61,7 @@ def format_trigger(envelope: dict, name: str, params: dict) -> str:
     and *params*; an error envelope keeps its own message."""
     if envelope.get("status") != "ok":
         return format_error(envelope)
-    confirmation = (envelope.get("data") or {}).get("confirmation")
-    if confirmation:
-        return confirmation
-    return build_confirmation(name, params)
+    return confirmation_of(envelope, name, params)
 
 
 def format_notes(envelope: dict) -> str:

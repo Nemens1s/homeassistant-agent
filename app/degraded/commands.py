@@ -5,7 +5,6 @@ shared with the natural-language fallback in router.py."""
 from __future__ import annotations
 
 from app.degraded.formatters import (
-    display_action_name,
     format_actions,
     format_did_you_mean,
     format_error,
@@ -14,6 +13,7 @@ from app.degraded.formatters import (
     sorted_action_rows,
 )
 from app.degraded.matcher import match_action
+from app.tools.helpers.confirmations import display_action_name
 from app.health import DOWN, UP
 
 NOT_AVAILABLE = "Not available in this home."

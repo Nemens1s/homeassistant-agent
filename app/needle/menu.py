@@ -180,6 +180,11 @@ class MenuProvider:
         self._desc_cache: dict[str, str] = {}
         self._params_cache: dict[str, dict] = {}
 
+    def cached(self) -> Menu | None:
+        """The last fetched menu, however old, or None before the first
+        fetch. Never calls HA."""
+        return self._cached
+
     async def get(self, states: list[dict] | None = None) -> Menu:
         """The menu, cached for the TTL. *states* is a REST state list the
         caller already has (fetched here when None)."""

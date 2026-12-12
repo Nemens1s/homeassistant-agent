@@ -4,7 +4,7 @@ trigger_action (acting now) and the schedule tools (acting later)."""
 from __future__ import annotations
 
 from app.constants import AI_AUTOMATION_PREFIX, AI_SCRIPT_PREFIX
-from app.degraded.formatters import display_action_name
+from app.tools.helpers.confirmations import display_action_name
 from app.needle.menu import fields_to_parameters
 from app.tools.base import ToolResult, entity_domain
 

@@ -210,9 +210,14 @@ description: "Turns on a room's lights. NEEDLE: turn the lights on in a room. SA
 ```
 
 The clause runs to the next marker or the end of the line, and is never sent
-to the fast-path service. Without one, or when a placeholder has no value,
-the reply is the action's name and its values: "Lights on, Living Room."
-Entity ids and other raw values are never said.
+to the fast-path service. Put it last in a `>-` description, which joins the
+lines. Without one, or when a placeholder has no value, the reply is the
+action's name and its values: "Ran Lights On, Living Room." A value is said
+only when it is a room, one of the field's options, a number (with the unit
+its field description names), on/off, or a short phrase; entity ids, device
+ids and long free text are never said. The wording is read from the action
+list Gosling already keeps, so right after a restart, before that list is
+first read, an action may confirm with the generic sentence.
 
 ## Degraded mode (LLM offline)
 

@@ -17,8 +17,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from app.agent.llm_health import is_fast_path_outage
 from app.agent.run_scope import scope_from_running_graph
-from app.degraded.formatters import display_action_name
-from app.tools.helpers.confirmations import build_confirmation
+from app.tools.helpers.confirmations import confirmation_of, display_action_name
 from app.ha.websocket import ws_is_ready
 from app.agent.middleware.tool_subset_middleware import latest_human_text
 from app.telemetry import conventions
@@ -63,10 +62,7 @@ def _reply_from_envelope(raw, name: str, params: dict | None = None) -> str:
     if env is None:
         return "Sorry, I couldn't run that automation."
     if env.get("status") == "ok":
-        confirmation = (env.get("data") or {}).get("confirmation")
-        if confirmation:
-            return confirmation
-        return build_confirmation(name, params)
+        return confirmation_of(env, name, params)
     error = env.get("error") or {}
     message = error.get("message")
     if message:
@@ -333,9 +329,10 @@ class ActionReplyMiddleware(AgentMiddleware):
     so the English cues are sound. Off, a request in any language reaches the
     agent and its joining words ("ja", "und") would go unseen.
 
-    The reply is trigger_action's own `confirmation` sentence, which never
-    holds a raw id (the model's params are open-ended and may hold one); the
-    model's params are not echoed by any other means."""
+    The reply is trigger_action's own `confirmation` sentence. The model's
+    params are open-ended, so that sentence says a value only when it is a
+    room, one of the field's options, a number, on/off or a short phrase
+    with no id in it (see `tools/helpers/confirmations.py`)."""
 
     async def awrap_model_call(self, request, handler):
         messages = request.messages

@@ -28,7 +28,8 @@ from app.agent.middleware.fast_path_middleware import (
     templated_reply,
 )
 from app.agent.middleware.tool_subset_middleware import latest_human_text
-from app.degraded.formatters import display_action_name, sorted_action_rows
+from app.degraded.formatters import sorted_action_rows
+from app.tools.helpers.confirmations import display_action_name
 from app.degraded.matcher import is_question, match_action
 from app.telemetry import conventions
 

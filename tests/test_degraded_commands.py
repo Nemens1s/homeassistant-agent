@@ -111,14 +111,14 @@ async def test_actions_lists_sorted_numbered_names():
 async def test_run_by_number():
     rest = FakeRest()
     text = await cmd_run("2", _runner(rest))
-    assert text == "Goodnight."
+    assert text == "Ran Goodnight."
     assert rest.calls[0][:3] == ("automation", "trigger", "automation.ai_goodnight")
 
 
 async def test_run_by_name_clear_winner():
     rest = FakeRest()
     text = await cmd_run("living room lights on", _runner(rest))
-    assert text == "Living room lights on."
+    assert text == "Ran Living Room Lights On."
     assert rest.calls[0][:2] == ("script", "ai_action_lights_on")
 
 
@@ -141,7 +141,7 @@ async def test_run_missing_required_params_explains():
 async def test_run_with_params():
     rest = FakeRest()
     text = await cmd_run("Dim level=30", _runner(rest))
-    assert text == "Dim, 30."
+    assert text == "Ran Dim, 30."
     assert rest.calls[0] == ("script", "ai_action_dim", None, {"level": 30})
 
 
