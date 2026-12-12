@@ -205,7 +205,7 @@ class ChatTurn:
         })
 
     def configurable(self) -> dict:
-        configurable = scope_configurable(self.inbound.language)
+        configurable = scope_configurable(self.inbound.language, channel=self._req.channel)
         configurable.update(facts_configurable(self.facts))
         if self.hassil is not None:
             configurable[HASSIL_CALL_KEY] = self.hassil.as_call()

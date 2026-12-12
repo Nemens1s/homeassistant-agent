@@ -86,6 +86,10 @@ class in `app/config.py`; in the addon container it reads
   `tools/helpers/timegrammar.py` (needs `clock_entity` and max_tier 2). Its rules are pinned by `tests/evals/deterministic.yaml`.
   `RequestContextMiddleware` (request area/speaker line) sits inside FastPath
   and just before CurrentTime, so the classifier never sees it.
+  `ReplyStyleMiddleware` (between those two) acts only on the `assist`
+  channel (`RunScope.channel`): a constant spoken-answer line on the user
+  turn, and a 300-token `max_tokens` (via `model_settings`, llama.cpp only)
+  on calls that follow a tool result.
 - `i18n/` — the language adapter at the HTTP edge (off by default,
   `language_layer_enabled`). `inbound()` translates the user's message to
   English before the agent runs, `outbound()` translates the reply back, via

@@ -1,7 +1,7 @@
 # ADR 0001 — Prompt-cache-friendly prompts and middleware order
 
 - Status: accepted · Recorded: 2026-12-09 (moved out of code comments)
-- Code: `app/agent/factory.py`, `app/agent/middleware/__init__.py`, `current_time_middleware.py`, `request_context_middleware.py`, `watched_entities_middleware.py`
+- Code: `app/agent/factory.py`, `app/agent/middleware/__init__.py`, `current_time_middleware.py`, `request_context_middleware.py`, `reply_style_middleware.py`, `watched_entities_middleware.py`
 
 ## Context
 llama.cpp reuses its KV cache only for a byte-identical prompt prefix. Several middlewares add per-call text; several no-LLM classifiers must see the user's raw words.
@@ -18,8 +18,9 @@ llama.cpp reuses its KV cache only for a byte-identical prompt prefix. Several m
   6. PreFetch: inside FastPath (Needle sees the raw message), outside WatchedEntities (decision sees text before `<home_context>`). The reminder rule needs the clock and ACTION tier.
   7. WatchedEntities: appends `<home_context>` for the LLM only. A fast-path hit with the block attached matched nothing, so every request fell through.
   8. RequestContext: inner to FastPath so the classifier never sees it, outer to CurrentTime so the time stays last.
-  9. CurrentTime innermost: the time is the very last thing in the prompt; everything before it stays a cacheable prefix.
-- The history budget reserves room for chat-template framing and per-call additions the trimmer never sees (time line, request context, `<home_context>` only while ≤ WATCHED_ENTITIES_CAP entities). The budget has a floor; below it the server truncates (warning logged at build).
+  9. ReplyStyle: on the `assist` channel only, a constant spoken-answer line plus, on calls after a tool result, a lower `max_tokens` (via `model_settings`, never the system prompt; tool-call steps keep the full budget so their JSON is never cut). Constant bytes, so every call in a run still matches the cached prefix; inner to FastPath for the same reason as RequestContext.
+  10. CurrentTime innermost: the time is the very last thing in the prompt; everything before it stays a cacheable prefix.
+- The history budget reserves room for chat-template framing and per-call additions the trimmer never sees (time line, request context, reply-style line, `<home_context>` only while ≤ WATCHED_ENTITIES_CAP entities). The budget has a floor; below it the server truncates (warning logged at build).
 
 ## Consequences
 Reordering middleware or adding per-call text anywhere but the end silently costs prefix-cache hits or breaks classifiers. `tests/test_fast_path_wiring.py` pins the order.

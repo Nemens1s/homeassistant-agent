@@ -365,7 +365,10 @@ def test_request_context_is_just_before_current_time():
 
     s = Settings(_env_file=None, enable_tool_subsetting=False, watched_entities=["vacuum.x"])
     names = [type(m).__name__ for m in build_middleware(s, LoopGuard(), "prompt", 1024, rest=object())]
-    assert names[-3:] == ["WatchedEntitiesMiddleware", "RequestContextMiddleware", "CurrentTimeMiddleware"]
+    assert names[-4:] == [
+        "WatchedEntitiesMiddleware", "RequestContextMiddleware", "ReplyStyleMiddleware",
+        "CurrentTimeMiddleware",
+    ]
 
 
 _FIXTURES = Path(__file__).parent / "fixtures"
