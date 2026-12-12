@@ -12,8 +12,7 @@ minor/major version set by hand in `pyproject.toml` + `config.yaml`
 
 - Voice (Assist) replies are short: the model is asked for one or two spoken
   sentences of plain text with no markdown, no lists, no entity ids and
-  rounded numbers, and on llama.cpp the answer after a tool result is capped
-  at 500 tokens. Any markdown that still slips through is stripped from the
+  rounded numbers. Any markdown that still slips through is stripped from the
   reply in code before it is translated and spoken. Only requests that
   say they come from Assist (`channel: "assist"`) get this; the chat UI and
   other callers keep the long form.

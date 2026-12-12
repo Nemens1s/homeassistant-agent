@@ -69,6 +69,6 @@ def build_middleware(
     if settings.watched_entities and rest is not None:
         middleware.append(WatchedEntitiesMiddleware(rest, settings.watched_entities))
     middleware.append(RequestContextMiddleware())
-    middleware.append(ReplyStyleMiddleware(settings))
+    middleware.append(ReplyStyleMiddleware())
     middleware.append(CurrentTimeMiddleware())
     return middleware

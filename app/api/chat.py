@@ -224,17 +224,20 @@ class ChatTurn:
     async def finish(self, reply_en: str) -> tuple[str, str | None]:
         """Translate the agent's English answer back. Returns the reply and
         the English text (None when nothing was translated). A spoken
-        reply loses its markdown first, so lang-mt and TTS get plain text."""
+        reply loses its markdown first, so lang-mt and TTS get plain text;
+        the history overlay and telemetry keep what the model wrote, which
+        is what the checkpoint holds."""
+        outgoing_en = reply_en
         if self.is_spoken and isinstance(reply_en, str):
-            reply_en = to_spoken_text(reply_en)
-        reply = await self._language.outbound(reply_en, self.inbound)
+            outgoing_en = to_spoken_text(reply_en)
+        reply = await self._language.outbound(outgoing_en, self.inbound)
         set_language_attributes(self._span, self._language, self.inbound, reply_native=reply)
         self._record_native_turn(reply_en, reply)
         path = first_step_path.get()
         _set_span(self._span, **{C.GOSLING_OUTPUT_TEXT: reply_en, C.GOSLING_PATH: path})
-        if reply == reply_en:
+        if reply == outgoing_en:
             return reply, None
-        return reply, reply_en
+        return reply, outgoing_en
 
     def _record_native_turn(self, reply_en: str, reply: str) -> None:
         """Keep the native texts for /api/history; English stays in the graph."""

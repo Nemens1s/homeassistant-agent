@@ -5,6 +5,7 @@ from app.api.spoken import to_spoken_text
 from app.config import Settings
 from app.degraded import Reply
 from app.main import create_app
+from tests.test_i18n_endpoints import MT, FakeMT, _adapter
 
 
 def test_plain_text_is_unchanged():
@@ -89,3 +90,44 @@ def test_assist_command_reply_is_stripped():
         client.app.state.router = _MarkdownRouter()
         body = client.post("/api/chat", json={"message": "/help", "channel": "assist"}).json()
         assert body["reply"] == "Commands: /status"
+
+
+def test_unclosed_markers_are_removed():
+    assert to_spoken_text("**Kitchen: 21°C") == "Kitchen: 21°C"
+    assert to_spoken_text("Temp *rising") == "Temp rising"
+    assert to_spoken_text("## Status ##") == "Status"
+    assert to_spoken_text("Use `the switch") == "Use the switch"
+
+
+def test_code_span_text_is_kept_verbatim():
+    assert to_spoken_text("Use `__init__` now") == "Use __init__ now"
+
+
+def test_markup_only_reply_is_never_empty():
+    assert to_spoken_text("---") == "---"
+    assert to_spoken_text("```\n```") == "```\n```"
+
+
+class _RecordingOverlay:
+    def __init__(self):
+        self.records = []
+
+    def record(self, thread_id, **fields):
+        self.records.append(fields)
+
+
+def test_spoken_reply_keeps_model_text_for_overlay():
+    mt = FakeMT([MT("what is on?", "de"), MT("Lampe ist an. TV: aus", "en")])
+    overlay = _RecordingOverlay()
+    with TestClient(create_app(_settings())) as client:
+        client.portal.call(client.app.state.llm_health.stop)
+        client.app.state.agent = _MarkdownAgent()
+        client.app.state.language = _adapter(mt, None)
+        client.app.state.lang_overlay = overlay
+        body = client.post(
+            "/api/chat", json={"message": "Was ist im Wohnzimmer an?", "channel": "assist"}
+        ).json()
+    assert mt.calls[-1]["text"] == "Lamp is on. TV: off"
+    assert body["reply"] == "Lampe ist an. TV: aus"
+    assert body["reply_en"] == "Lamp is on. TV: off"
+    assert overlay.records[0]["reply_en"] == "**Lamp** is on.\n- TV: off"
