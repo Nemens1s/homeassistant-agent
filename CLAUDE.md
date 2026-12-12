@@ -88,7 +88,7 @@ class in `app/config.py`; in the addon container it reads
   and just before CurrentTime, so the classifier never sees it.
   `ReplyStyleMiddleware` (between those two) acts only on the `assist`
   channel (`RunScope.channel`): a constant spoken-answer line on the user
-  turn, and a 300-token `max_tokens` (via `model_settings`, llama.cpp only)
+  turn, and a 500-token `max_tokens` (via `model_settings`, llama.cpp only)
   on calls that follow a tool result.
 - `i18n/` — the language adapter at the HTTP edge (off by default,
   `language_layer_enabled`). `inbound()` translates the user's message to

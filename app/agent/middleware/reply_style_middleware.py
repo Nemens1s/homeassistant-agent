@@ -10,9 +10,10 @@ from app.config import Settings
 
 SPOKEN_REPLY_LINE = (
     "Reply style: when you answer the user, the answer will be spoken aloud. "
-    "Use one or two short sentences, no lists, no entity ids, numbers rounded."
+    "Use one or two short sentences of plain text: no markdown, no lists, no "
+    "entity ids, numbers rounded."
 )
-VOICE_MAX_TOKENS = 300
+VOICE_MAX_TOKENS = 500
 
 
 def voice_max_tokens(settings: Settings) -> int | None:
