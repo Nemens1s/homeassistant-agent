@@ -66,12 +66,34 @@ _GLOSSARY_REFRESH_SECONDS = 300
 _GLOSSARY_RETRY_SECONDS = 15
 
 
+async def refresh_glossary_once(language, ws, rest, languages,
+                                hassil=None, action_menu=None):
+    """One rebuild of the glossary from the HA registries, for the language
+    layer and the HassIL matcher's slot lists (*action_menu*: the shared
+    every-action menu). Returns the glossary, or None when nothing was read.
+    Read errors propagate."""
+    states = None
+    entity_ids = None
+    if hassil is not None:
+        states = await rest.list_states()
+        await refresh_actions(hassil, action_menu, states)
+        if not language.enabled:
+            entity_ids = hassil.named_entities
+    glossary = await load_glossary(ws, rest, languages, states=states,
+                                   entity_ids=entity_ids)
+    if glossary is None:
+        return None
+    if language.enabled:
+        language.set_glossary(glossary)
+    if hassil is not None:
+        await refresh_names(hassil, ws, states, glossary)
+    return glossary
+
+
 async def _refresh_glossary_forever(language, ws, rest, languages,
                                     hassil=None, action_menu=None) -> None:
-    """Rebuild the glossary from the HA registries, now and then
-    periodically, for the language layer and the HassIL matcher's slot
-    lists (*action_menu*: the shared every-action menu). A failed read keeps
-    the current glossary (fail open)."""
+    """Run refresh_glossary_once now and then periodically. A failed read
+    keeps the current glossary (fail open)."""
     filled = False
     last_error = None
     while True:
@@ -79,20 +101,9 @@ async def _refresh_glossary_forever(language, ws, rest, languages,
             await asyncio.sleep(_GLOSSARY_RETRY_SECONDS)
             continue
         try:
-            states = None
-            entity_ids = None
-            if hassil is not None:
-                states = await rest.list_states()
-                await refresh_actions(hassil, action_menu, states)
-                if not language.enabled:
-                    entity_ids = hassil.named_entities
-            glossary = await load_glossary(ws, rest, languages, states=states,
-                                           entity_ids=entity_ids)
+            glossary = await refresh_glossary_once(language, ws, rest, languages,
+                                                   hassil=hassil, action_menu=action_menu)
             if glossary is not None:
-                if language.enabled:
-                    language.set_glossary(glossary)
-                if hassil is not None:
-                    await refresh_names(hassil, ws, states, glossary)
                 if not filled:
                     log.info("lang: glossary built from HA registries — %d entries",
                              len(glossary))

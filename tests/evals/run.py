@@ -21,7 +21,6 @@ from langchain_core.utils.json import parse_partial_json
 
 from app.agent.factory import build_agent, build_system_prompt, tool_names
 from app.agent.middleware.current_time_middleware import current_time_line
-from app.agent.middleware.prefetch_middleware import PreFetchMiddleware, synthetic_read_call
 from app.agent.middleware.watched_entities_middleware import WatchedEntitiesMiddleware
 from app.agent.llm import build_llm
 from app.agent.tool_router import select_tools
@@ -233,6 +232,8 @@ def _tool_errors(trace: list[dict]) -> list[str]:
 
 async def _agent_trace(settings, ctx: ToolContext, enabled, prompt: str) -> list[dict]:
     """Run the full agent against real HA and capture every turn as a list of dicts.
+    The no-LLM tiers are opted out (`fast_path: False`), so every step is the
+    model's; tests/e2e covers those tiers.
     Each entry is one of:
       {"thinking": ..., "calls": [...]}   — AI turn with tool proposals
       {"tool_result": "..."}              — tool response
@@ -253,6 +254,7 @@ async def _agent_trace(settings, ctx: ToolContext, enabled, prompt: str) -> list
         async for token, _ in agent.astream(
             {"messages": [{"role": "user", "content": prompt}]},
             config=config,
+            context={"fast_path": False},
             stream_mode="messages",
         ):
             if not isinstance(token, AIMessageChunk):
@@ -371,7 +373,6 @@ async def _run_cases(settings, ctx, max_tier, verbose, save_results,
         "num_ctx": settings.num_ctx,
         "started_at": datetime.now().isoformat(timespec="seconds"),
         "grading": "reached" if verbose else "first_call",
-        "prefetch": settings.prefetch_enabled,
         "cases": {},
     }
     if sampling_overrides:
@@ -379,7 +380,6 @@ async def _run_cases(settings, ctx, max_tier, verbose, save_results,
 
     watched = settings.watched_entities
     home_context = WatchedEntitiesMiddleware(ctx.rest, watched)
-    prefetch = PreFetchMiddleware(ctx.rest, ctx.ws) if settings.prefetch_enabled else None
 
     cases = yaml.safe_load(CASES_FILE.read_text())
     passed = 0
@@ -388,8 +388,7 @@ async def _run_cases(settings, ctx, max_tier, verbose, save_results,
     run = 0
     subset = settings.enable_tool_subsetting
     print(f"model: {settings.llm_model} via {settings.llm_provider} "
-          f"(tool_subsetting={'on' if subset else 'off'}, "
-          f"prefetch={'on' if prefetch else 'off'})\n")
+          f"(tool_subsetting={'on' if subset else 'off'})\n")
     t0 = time.monotonic()
     for case in cases:
         print("-" * 20)
@@ -427,13 +426,7 @@ async def _run_cases(settings, ctx, max_tier, verbose, save_results,
                 user_turn += "\n\n" + block
             user_turn += "\n\n" + current_time_line()
             start = time.monotonic()
-            decision = None
-            if prefetch is not None:
-                decision = await prefetch.decide(case["prompt"], tool_names(case_tools))
-            if decision is not None:
-                msg = synthetic_read_call(decision)
-            else:
-                msg = await bound.ainvoke([system, HumanMessage(user_turn)])
+            msg = await bound.ainvoke([system, HumanMessage(user_turn)])
             duration = time.monotonic() - start
             ok, reason = check(case, msg.tool_calls, watched=watched)
             passed += ok

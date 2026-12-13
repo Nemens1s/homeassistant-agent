@@ -17,6 +17,9 @@ and plans live in `docs/superpowers/`.
 - Capability REPL: `uv run python -m app.cli` (needs `.env` + live HA + LLM server).
 - Tool-selection evals: `uv run python -m tests.evals.run` (needs a live
   LLM server; deliberately NOT collected by pytest).
+- No-LLM tier E2E: `uv run python -m tests.e2e.run` (live HA, Needle and
+  lang-mt; never builds an LLM; NOT collected by pytest). Evals opt the
+  no-LLM tiers out, so they grade the model only.
 - Eval results viewer: `uv run python -m tests.evals.view` (read-only page
   over `.evals/`; compare up to 3 runs).
 - Server (dev): `uv run uvicorn app.main:create_app --factory --port 8099`.

@@ -1,0 +1,66 @@
+# No-LLM tier cases, run by `uv run python -m tests.e2e.run` against live HA.
+# These are examples for a home with the menu described below; copy this file
+# to tests/e2e/cases.local.yaml (git-ignored, used when present) and write
+# cases for your own ai_* actions and areas. `--menu` prints them.
+#
+#   message:   what the user says (any configured language)
+#   area:      optional request area (area_id or name), as if a satellite there asked
+#   device_id: optional requesting device; ChatTurn resolves its area
+#   down:      expected outcome while the LLM is down (ChatTurn.degraded_reply):
+#              tier: hassil | needle | matcher | did_you_mean | deferral | offline
+#   up:        expected first step while the LLM is up (the agent's no-LLM middlewares):
+#              tier: hassil | action_match | fast_path | prefetch | none (= the model is called)
+#   call:      optional {tool, args}; args are a subset match, strings case-insensitive
+#
+# A case without `down`/`up` only reports what happened.
+#
+# Example menu: script.ai_action_lights_off (field room, INTENT: HassTurnOff),
+# script.ai_action_send_vacuum (field room, INTENT: HassVacuumCleanArea),
+# script.ai_action_stop_vacuum (no fields); areas kitchen and bedroom.
+
+- id: hassil_en_lights_off_room
+  message: "turn off the lights in the kitchen"
+  down: {tier: hassil, call: {tool: trigger_action, args: {entity_id: script.ai_action_lights_off, params: {room: kitchen}}}}
+  up: {tier: hassil, call: {tool: trigger_action, args: {entity_id: script.ai_action_lights_off, params: {room: kitchen}}}}
+
+- id: hassil_en_area_lights_off
+  message: "turn off the lights"
+  area: bedroom
+  down: {tier: hassil, call: {tool: trigger_action, args: {entity_id: script.ai_action_lights_off, params: {room: bedroom}}}}
+  up: {tier: hassil, call: {tool: trigger_action, args: {entity_id: script.ai_action_lights_off, params: {room: bedroom}}}}
+
+- id: hassil_ru_area_lights_off
+  message: "выключи свет"
+  area: kitchen
+  down: {tier: hassil, call: {tool: trigger_action, args: {entity_id: script.ai_action_lights_off, params: {room: kitchen}}}}
+  up: {tier: hassil, call: {tool: trigger_action, args: {entity_id: script.ai_action_lights_off, params: {room: kitchen}}}}
+
+- id: needle_en_vacuum_room
+  message: "send the vacuum to the kitchen"
+  down: {tier: needle, call: {tool: trigger_action, args: {entity_id: script.ai_action_send_vacuum, params: {room: kitchen}}}}
+  up: {tier: fast_path, call: {tool: trigger_action, args: {entity_id: script.ai_action_send_vacuum, params: {room: kitchen}}}}
+
+- id: needle_en_stop_vacuum
+  message: "stop the vacuum"
+  down: {tier: needle, call: {tool: trigger_action, args: {entity_id: script.ai_action_stop_vacuum}}}
+  up: {tier: fast_path, call: {tool: trigger_action, args: {entity_id: script.ai_action_stop_vacuum}}}
+
+- id: deferral_en_delay
+  message: "turn off the lights in the kitchen in 10 minutes"
+  down: {tier: deferral}
+  up: {tier: none}
+
+- id: none_en_unknown_room
+  message: "turn off the lights in the garage"
+  down: {tier: did_you_mean}
+  up: {tier: none}
+
+- id: none_en_chitchat
+  message: "tell me a joke"
+  down: {tier: offline}
+  up: {tier: none}
+
+- id: prefetch_en_vacuum_state
+  message: "is the vacuum running?"
+  down: {tier: offline}
+  up: {tier: prefetch, call: {tool: get_vacuum_state}}

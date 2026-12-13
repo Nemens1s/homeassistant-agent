@@ -331,6 +331,7 @@ LLM_MODEL=qwen2.5:7b
 ```bash
 uv run python -m app.cli                          # capability REPL
 uv run python -m tests.evals.run                  # tool-selection scoring
+uv run python -m tests.e2e.run                    # no-LLM tiers against live HA
 uv run uvicorn app.main:create_app --factory --port 8099  # local server
 ```
 
@@ -366,6 +367,42 @@ The viewer is read-only and only reachable from this machine. Pick up to 3 runs 
 - The selected runs are kept in the URL. Reload the page to pick up new runs.
 
 The viewer is dev tooling under `tests/evals/` and isn't part of the App image.
+
+Evals grade the model only: the tiers that answer without it (pre-fetch, the
+action matcher, the fast path) are switched off in eval runs. Those tiers have
+their own suite.
+
+### E2E suite for the no-LLM tiers
+
+`tests/e2e/` checks, against live HA, which tier answers each message and with
+which call: HassIL templates, the strict action matcher, the Needle fast path,
+pre-fetch, the deferral guard and the degraded-mode fuzzy matcher. It needs
+`.env` and a reachable HA, plus the Needle and lang-mt services if you use
+them. It never builds an LLM client. `tests/e2e/cases.yaml` holds example
+cases and explains each key; put cases for your own home in
+`tests/e2e/cases.local.yaml` (git-ignored, used when present).
+
+```bash
+uv run python -m tests.e2e.run --menu        # the actions and areas your home offers
+uv run python -m tests.e2e.run               # every case
+uv run python -m tests.e2e.run --only hassil_ --save -v
+uv run python -m tests.e2e.run --needle-url http://needle:8765 --lang-mt-url http://lang-mt:10100
+```
+
+Each case runs twice through the real chat edge (`ChatTurn`):
+
+- **down**: the LLM is marked offline, so you see what the add-on does during
+  an outage: a HassIL hit, Needle, the fuzzy matcher, a "did you mean" list,
+  the deferral reply or the offline reply.
+- **up**: the message is translated in as usual, then the agent's no-LLM
+  middlewares decide in production order. `none` means the model would be
+  called.
+
+Nothing in the home is triggered: service calls are recorded, not sent, and the
+AI-actions switch reads as on. HassIL, the fast path and the language layer are
+switched on for the run whatever the settings say. Needle's confidence
+threshold is shown in the header; set it with `--needle-threshold`. Results go
+to `.e2e/` with `--save` (git-ignored).
 
 Deploy to HA during dev (needs SSH access):
 
