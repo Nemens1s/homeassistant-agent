@@ -142,6 +142,7 @@ def test_root_span_records_context(monkeypatch, reset_otel_provider):
     assert root.attributes[C.GOSLING_SATELLITE_ID] == "assist_satellite.living_room"
     assert root.attributes[C.GOSLING_CONTEXT_AREA] == "bedroom"
     assert root.attributes[C.GOSLING_CONTEXT_PERSON] == "person.alice"
+    assert root.attributes[C.GOSLING_CONTEXT_DURATION_MS] >= 0
 
 
 def test_frontend_sends_ui_channel():

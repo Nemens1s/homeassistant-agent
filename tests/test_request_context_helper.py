@@ -1,6 +1,7 @@
 from app.agent.run_scope import RequestFacts
 from app.config import Settings
 from app.tools.context import ToolContext
+from app.tools.helpers.person_map import PersonMap
 from app.tools.helpers.request_context import (
     device_area,
     resolve_request_facts,
@@ -33,8 +34,10 @@ class FakeRest:
     def __init__(self, states=None, fail=False):
         self.states = states or []
         self.fail = fail
+        self.calls = 0
 
     async def list_states(self):
+        self.calls += 1
         if self.fail:
             raise RuntimeError("rest down")
         return self.states
@@ -93,6 +96,36 @@ async def test_person_no_match():
 
 async def test_person_rest_error_is_none():
     assert await user_person(_ctx(rest=FakeRest(fail=True)), "u1") is None
+
+
+async def test_person_map_reads_states_once_within_ttl():
+    rest = FakeRest(_PEOPLE)
+    ctx = _ctx(rest=rest)
+    assert await user_person(ctx, "u1") == ("Alice", "person.alice")
+    assert await user_person(ctx, "u2") == ("Bob", "person.bob")
+    assert rest.calls == 1
+
+
+async def test_person_map_rebuilds_after_ttl():
+    now = [0.0]
+    rest = FakeRest(_PEOPLE)
+    people = PersonMap(ttl=60.0, clock=lambda: now[0])
+    await people.get(rest)
+    now[0] = 59.0
+    await people.get(rest)
+    assert rest.calls == 1
+    now[0] = 61.0
+    await people.get(rest)
+    assert rest.calls == 2
+
+
+async def test_person_map_does_not_cache_a_failure():
+    rest = FakeRest(_PEOPLE, fail=True)
+    ctx = _ctx(rest=rest)
+    assert await user_person(ctx, "u1") is None
+    rest.fail = False
+    assert await user_person(ctx, "u1") == ("Alice", "person.alice")
+    assert rest.calls == 2
 
 
 async def test_resolve_request_facts_combines_and_tolerates_none_ids():

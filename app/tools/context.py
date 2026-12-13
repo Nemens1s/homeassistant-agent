@@ -10,6 +10,7 @@ from typing import Any
 from app.config import Settings
 from app.ha.websocket import ws_is_ready
 from app.i18n.adapter import NoopLanguageAdapter
+from app.tools.helpers.person_map import PersonMap
 
 
 @dataclass
@@ -22,6 +23,7 @@ class ToolContext:
     notes: Any = None
     lang: Any = field(default_factory=NoopLanguageAdapter)
     action_menu: Any = None
+    people: PersonMap = field(default_factory=PersonMap)
 
     def __post_init__(self) -> None:
         if self.skills_dir is None:

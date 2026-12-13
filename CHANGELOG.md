@@ -6,6 +6,15 @@ produces: the next patch by default (the bump workflow sets it), or a
 minor/major version set by hand in `pyproject.toml` + `config.yaml`
 (the workflow then leaves it alone).
 
+## 0.5.12
+
+### Changed
+
+- Voice requests that name the speaker start faster: the list of people is
+  read from Home Assistant at most once a minute instead of on every request.
+  The request trace now records how long finding the room and speaker took
+  (`gosling.context.duration_ms`).
+
 ## 0.5.11
 
 ### Added

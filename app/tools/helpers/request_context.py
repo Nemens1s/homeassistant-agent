@@ -48,21 +48,16 @@ async def user_person(ctx, user_id: str | None) -> tuple[str, str] | None:
     if not user_id:
         return None
     try:
-        states = await ctx.rest.list_states()
+        people = await ctx.people.get(ctx.rest)
     except Exception:
         log.debug("request context: person lookup failed", exc_info=True)
         return None
-    for state in states:
-        entity_id = state.get("entity_id", "")
-        if not entity_id.startswith("person."):
-            continue
-        attributes = state.get("attributes") or {}
-        if attributes.get("user_id") != user_id:
-            continue
-        friendly_name = attributes.get("friendly_name") or entity_id
-        canonical, _aliases = resolve_name(friendly_name, ctx.settings)
-        return canonical, entity_id
-    return None
+    person = people.get(user_id)
+    if person is None:
+        return None
+    friendly_name, entity_id = person
+    canonical, _aliases = resolve_name(friendly_name, ctx.settings)
+    return canonical, entity_id
 
 
 async def resolve_request_facts(ctx, device_id: str | None, user_id: str | None) -> RequestFacts:

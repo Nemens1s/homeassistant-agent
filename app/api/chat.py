@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 from collections.abc import AsyncIterator
 
 from fastapi import APIRouter, Request
@@ -257,6 +258,7 @@ class ChatTurn:
         })
         if ctx is None:
             return
+        started = time.monotonic()
         try:
             self.facts = await asyncio.wait_for(
                 resolve_request_facts(ctx, context.device_id, context.user_id),
@@ -268,6 +270,7 @@ class ChatTurn:
         _set_span(self._span, **{
             C.GOSLING_CONTEXT_AREA: self.facts.area_id,
             C.GOSLING_CONTEXT_PERSON: self.facts.person_entity_id,
+            C.GOSLING_CONTEXT_DURATION_MS: round((time.monotonic() - started) * 1000),
         })
 
     def configurable(self) -> dict:
