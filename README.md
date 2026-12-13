@@ -368,8 +368,8 @@ The viewer is read-only and only reachable from this machine. Pick up to 3 runs 
 
 The viewer is dev tooling under `tests/evals/` and isn't part of the App image.
 
-Evals grade the model only: the tiers that answer without it (pre-fetch, the
-action matcher, the fast path) are switched off in eval runs. Those tiers have
+Evals grade the model only: pre-fetch and the action matcher are switched off
+in eval runs, and the fast path and the template tier are never built there. Those tiers have
 their own suite.
 
 ### E2E suite for the no-LLM tiers

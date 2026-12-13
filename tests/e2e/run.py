@@ -29,7 +29,7 @@ import time
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
-from types import SimpleNamespace
+from dataclasses import dataclass, field
 
 import yaml
 from dotenv import dotenv_values
@@ -38,12 +38,23 @@ from langchain_core.runnables.config import var_child_runnable_config
 from opentelemetry import trace
 
 from app.agent.factory import _action_rows_provider, tool_names
-from app.agent.tool_router import select_tools
 from app.agent.middleware import build_middleware
-from app.agent.middleware.action_match_middleware import ActionMatchMiddleware
-from app.agent.middleware.fast_path_middleware import FastPathMiddleware
-from app.agent.middleware.hassil_middleware import HassilMiddleware
-from app.agent.middleware.prefetch_middleware import PreFetchMiddleware
+from app.agent.middleware import (
+    ActionMatchMiddleware,
+    ActionReplyMiddleware,
+    ContextWindowMiddleware,
+    CurrentTimeMiddleware,
+    FastPathMiddleware,
+    HassilMiddleware,
+    HistoryCapMiddleware,
+    LoopGuardResetMiddleware,
+    PreFetchMiddleware,
+    ReplyStyleMiddleware,
+    RequestContextMiddleware,
+    ToolSubsetMiddleware,
+    WatchedEntitiesMiddleware,
+)
+from app.agent.middleware.telemetry_middleware import TelemetryMiddleware
 from app.agent.middleware.telemetry_middleware import synthetic_path
 from app.agent.run_scope import RequestFacts
 from app.api.chat import ChatRequest, ChatTurn, RequestContext
@@ -54,7 +65,7 @@ from app.ha.websocket import WebSocketClient
 from app.health import DOWN, ServiceHealth
 from app.i18n import build_language_adapter
 from app.intents import build_hassil_matcher
-from app.main import refresh_glossary_once
+from app.i18n.refresh import refresh_glossary_once
 from app.memory.store import NoteStore
 from app.needle.factory import build_fast_path_backend
 from app.needle.menu import every_action_menu
@@ -66,7 +77,28 @@ CASES_FILE = Path(__file__).parent / "cases.yaml"
 LOCAL_CASES_FILE = Path(__file__).parent / "cases.local.yaml"
 RESULTS_DIR = Path(__file__).parent.parent.parent / ".e2e"
 
-NO_LLM_TIERS = (HassilMiddleware, ActionMatchMiddleware, FastPathMiddleware, PreFetchMiddleware)
+FIRST_STEP_LAYERS = (ToolSubsetMiddleware, HassilMiddleware, ActionMatchMiddleware,
+                     FastPathMiddleware, PreFetchMiddleware)
+"""The layers that decide the first step without a model, run in
+build_middleware's order. ToolSubset is kept because it narrows the tools
+pre-fetch sees."""
+
+PASS_THROUGH_LAYERS = (ContextWindowMiddleware, LoopGuardResetMiddleware, HistoryCapMiddleware,
+                       TelemetryMiddleware, ActionReplyMiddleware, WatchedEntitiesMiddleware,
+                       RequestContextMiddleware, ReplyStyleMiddleware, CurrentTimeMiddleware)
+"""Layers that only shape the prompt or act after a tool result; they never
+answer a first step on their own."""
+
+
+@dataclass
+class FirstStepRequest:
+    """The fields of langchain's ModelRequest the first-step layers read;
+    a dataclass, so ToolSubset's dataclasses.replace works on it."""
+
+    messages: list
+    tools: list
+    runtime: object = None
+    state: dict = field(default_factory=dict)
 
 
 class LlmBuilt(AssertionError):
@@ -167,8 +199,8 @@ def grade(expected: dict | None, got: dict) -> str:
     """Why the outcome misses the expectation, or "" when it meets it."""
     if not expected:
         return ""
-    if expected.get("tier") != got["tier"]:
-        return f"tier {got['tier']}, expected {expected.get('tier')}"
+    if "tier" in expected and expected["tier"] != got["tier"]:
+        return f"tier {got['tier']}, expected {expected['tier']}"
     want_call = expected.get("call")
     if want_call is None:
         return ""
@@ -196,6 +228,15 @@ class Harness:
         self.agent = None
         self.llm_health = ServiceHealth("llm", _never_up, initial=DOWN)
         self.router = CommandRouter(ctx, enabled, self.llm_health, fast_path=fast_path)
+        self.needle_answered = False
+        router_fast_path = self.router._try_fast_path
+
+        async def recording_fast_path(text, runner):
+            answer = await router_fast_path(text, runner)
+            self.needle_answered = answer is not None
+            return answer
+
+        self.router._try_fast_path = recording_fast_path
         tools = build_tools(ctx, settings.max_tier, enabled=enabled)
         self.tools = tools
         middleware = build_middleware(
@@ -205,8 +246,11 @@ class Harness:
         )
         self.tiers = []
         for layer in middleware:
-            if isinstance(layer, NO_LLM_TIERS):
+            if isinstance(layer, FIRST_STEP_LAYERS):
                 self.tiers.append(layer)
+            elif not isinstance(layer, PASS_THROUGH_LAYERS):
+                raise SystemExit(f"{type(layer).__name__} is new to build_middleware; "
+                                 "add it to FIRST_STEP_LAYERS or PASS_THROUGH_LAYERS")
 
     def turn(self, case: dict, facts: RequestFacts | None, mode: str) -> ChatTurn:
         context = None
@@ -221,14 +265,20 @@ class Harness:
 
     async def down(self, case: dict, facts: RequestFacts | None) -> dict:
         self.rest.calls.clear()
+        self.needle_answered = False
         needle_start = len(self.spy.decisions) if self.spy else 0
         turn = self.turn(case, facts, "down")
         reply = await turn.degraded_reply()
-        tier = _down_tier(reply, self.rest.calls, self.spy, needle_start,
-                          self.settings.fast_path_confidence_threshold)
+        tier = _down_tier(reply, self.needle_answered)
         got = {"tier": tier, "reply": reply.text}
         if self.rest.calls:
             got["call"] = _service_to_call(self.rest.calls[-1])
+        statuses = []
+        for call in reply.tool_calls:
+            if call["name"] == "trigger_action":
+                statuses.append(call["status"])
+        if statuses and statuses[-1] != "ok":
+            got["action_status"] = statuses[-1]
         if turn.hassil is not None:
             got["language"] = turn.hassil.language
         elif turn.inbound is not None:
@@ -244,11 +294,8 @@ class Harness:
         await turn.translate_in()
         configurable = {"thread_id": turn._req.thread_id}
         configurable.update(turn.configurable())
-        tools = self.tools
-        if self.settings.enable_tool_subsetting:
-            tools = select_tools(tools, turn.inbound.english_text)
-        request = SimpleNamespace(messages=[HumanMessage(turn.inbound.english_text)],
-                                  tools=tools, runtime=None)
+        request = FirstStepRequest(messages=[HumanMessage(turn.inbound.english_text)],
+                                   tools=list(self.tools))
         token = var_child_runnable_config.set({"configurable": configurable})
         try:
             message = await self._first_step(request)
@@ -285,20 +332,19 @@ async def _never_up() -> bool:
     return False
 
 
-def _down_tier(reply, service_calls, spy, needle_start, threshold: float) -> str:
-    """Which degraded step answered, read from the English reply."""
+def _down_tier(reply, needle_answered: bool) -> str:
+    """Which degraded step answered. An action that ran and came back with
+    an error still counts for the step that chose it."""
     english = reply.text_en or reply.text
     if reply.kind == "hassil":
         return "hassil"
     if english == DEFERRAL_REPLY:
         return "deferral"
-    if service_calls:
-        fired = _service_to_call(service_calls[-1])["args"]["entity_id"]
-        if spy is not None:
-            for decision in spy.decisions[needle_start:]:
-                if decision.entity_id == fired and decision.confidence >= threshold:
-                    return "needle"
-        return "matcher"
+    if needle_answered:
+        return "needle"
+    for call in reply.tool_calls:
+        if call["name"] == "trigger_action":
+            return "matcher"
     if english.startswith("Did you mean"):
         return "did_you_mean"
     if "language model is offline" in english:
@@ -364,6 +410,8 @@ def _line(label: str, got: dict) -> str:
     call = got.get("call")
     if call:
         text += f" {call['tool']}({json.dumps(call['args'], ensure_ascii=False)})"
+    if got.get("action_status"):
+        text += f" → {got['action_status']}"
     if got.get("needle"):
         text += f" [{got['needle']}]"
     return text
@@ -394,31 +442,37 @@ async def _run(settings, args) -> int:
                            allowed_write_domains=())
     rest = RecordingRest(real_rest, settings.ai_actions_switch)
     ws = WebSocketClient(settings.ws_url, settings.ha_token)
-    await ws.start(connect_timeout=settings.ws_connect_timeout)
     note_store = NoteStore("")
     language = build_language_adapter(settings)
+    fast_path = None
     try:
+        try:
+            await ws.start(connect_timeout=settings.ws_connect_timeout)
+        except Exception as exc:
+            raise SystemExit(f"cannot reach Home Assistant's websocket at {settings.ws_url}: {exc}")
         ctx = ToolContext(settings=settings, rest=rest, ws=ws, notes=note_store, lang=language)
         ctx.action_menu = every_action_menu(rest, ws, settings.notify_action)
-        registry._reset_for_tests()
         registry.load_all()
         enabled = await registry.resolve_enabled(ctx)
         fast_path = build_fast_path_backend(settings, rest, ctx)
         spy = None
+        router_fast_path = None
         if fast_path is not None:
             spy = NeedleSpy(fast_path[0])
-            fast_path = (spy, fast_path[1])
+            router_fast_path = (spy, fast_path[1])
         hassil = build_hassil_matcher(settings)
         glossary = await refresh_glossary_once(language, ws, rest, settings.languages,
                                                hassil=hassil, action_menu=ctx.action_menu)
         if glossary is None:
             raise SystemExit("could not read the HA registries; HassIL has no names to match")
-        harness = Harness(settings, ctx, rest, enabled, hassil, language, fast_path, spy)
+        harness = Harness(settings, ctx, rest, enabled, hassil, language, router_fast_path, spy)
         if args.menu:
             await _print_menu(harness)
             return 0
         return await _run_cases(harness, settings, args)
     finally:
+        if fast_path is not None:
+            await fast_path[0].aclose()
         await real_rest.aclose()
         await language.aclose()
         await ws.stop()
@@ -432,7 +486,7 @@ async def _run_cases(harness: Harness, settings, args) -> int:
     elif LOCAL_CASES_FILE.exists():
         cases_file = LOCAL_CASES_FILE
     print(f"cases: {cases_file}")
-    cases = yaml.safe_load(cases_file.read_text())
+    cases = yaml.safe_load(cases_file.read_text()) or []
     if args.only:
         selected = []
         for case in cases:

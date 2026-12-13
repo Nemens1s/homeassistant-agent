@@ -1,6 +1,6 @@
 import pytest
 
-from app.degraded.matcher import is_question, match_action, normalise, score
+from app.degraded.matcher import is_question, match_action, normalise, score, starts_as_question, starts_as_question
 
 ROWS = [
     {"entity_id": "script.ai_action_lights_on", "name": "AI Action: Living Room Lights On"},
@@ -189,3 +189,15 @@ def test_will_and_would_you_stay_questions_offline(text):
 def test_polite_question_outside_the_action_name_does_not_fire():
     rows = ROWS + [{"entity_id": "script.ai_garage_camera", "name": "AI Action: Garage Camera Snapshot"}]
     assert match_action("can you see the garage camera?", rows).winner is None
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("What's in my living room", True),
+    ("where is the vacuum", True),
+    ("lights on in the living room?", False),
+    ("can you turn on the lights?", False),
+    ("turn on the lights", False),
+    ("", False),
+])
+def test_starts_as_question(text, expected):
+    assert starts_as_question(text) is expected

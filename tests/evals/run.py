@@ -232,8 +232,9 @@ def _tool_errors(trace: list[dict]) -> list[str]:
 
 async def _agent_trace(settings, ctx: ToolContext, enabled, prompt: str) -> list[dict]:
     """Run the full agent against real HA and capture every turn as a list of dicts.
-    The no-LLM tiers are opted out (`fast_path: False`), so every step is the
-    model's; tests/e2e covers those tiers.
+    Pre-fetch and the action matcher are opted out (`fast_path: False`); the
+    fast path is not built and no HassIL call is put in the config, so every
+    step is the model's. tests/e2e covers those tiers.
     Each entry is one of:
       {"thinking": ..., "calls": [...]}   — AI turn with tool proposals
       {"tool_result": "..."}              — tool response

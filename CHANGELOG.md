@@ -17,8 +17,16 @@ minor/major version set by hand in `pyproject.toml` + `config.yaml`
 
 ### Changed
 
-- Tool-selection evals now grade the model alone: pre-fetch, the action
-  matcher and the fast path no longer answer in eval runs.
+- Tool-selection evals now grade the model alone: pre-fetch and the action
+  matcher no longer answer in eval runs (the fast path and the template
+  tier never ran there).
+
+### Fixed
+
+- A question such as "what's in my living room" no longer goes to the fast
+  path, which could answer it by turning the lights on. Questions now go to
+  the language model, or get the offline reply while it is down. Commands
+  that only end in a "?" added by speech recognition still use the fast path.
 
 ## 0.5.10
 

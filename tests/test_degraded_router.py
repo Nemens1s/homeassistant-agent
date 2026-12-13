@@ -143,6 +143,14 @@ async def test_fallback_uses_fast_path_first():
     assert rest.calls == [("script", "ai_action_lights_off")]
 
 
+async def test_fallback_never_sends_a_question_to_the_fast_path():
+    rest = FakeRest()
+    backend = _Backend(Decision("script.ai_action_lights_off", 0.99))
+    await _router(rest, fast_path=(backend, _Menu())).handle("What's in my living room", "t1")
+    assert backend.calls == 0
+    assert rest.calls == []
+
+
 async def test_fallback_skips_fast_path_while_down():
     backend = _Backend(Decision("script.ai_action_lights_off", 0.9))
     fp_health = _health(down=True)

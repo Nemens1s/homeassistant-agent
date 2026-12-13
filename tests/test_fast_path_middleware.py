@@ -290,6 +290,35 @@ async def test_deferred_request_falls_through_to_llm():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("text", ["What's in my living room", "where is the vacuum?"])
+async def test_question_falls_through_without_classifying(text):
+    backend = FakeBackend(Decision("script.ai_action_lights_on", 0.99))
+    menu = Menu(items=(MenuItem("script.ai_action_lights_on", "Lights On", "lights on"),),
+                signature="v")
+    mw = FastPathMiddleware(backend, _FakeMenu(menu), threshold=0.0)
+
+    async def handler(request):
+        return AIMessage("an answer")
+
+    resp = await mw.awrap_model_call(_request([HumanMessage(text)]), handler)
+    assert resp.content == "an answer"
+
+
+@pytest.mark.asyncio
+async def test_command_with_stt_question_mark_still_classifies():
+    menu = Menu(items=(MenuItem("script.ai_action_lights_on", "Lights On", "lights on"),),
+                signature="v")
+    mw = FastPathMiddleware(FakeBackend(Decision("script.ai_action_lights_on", 0.99)),
+                            _FakeMenu(menu), threshold=0.0)
+
+    async def handler(request):
+        return AIMessage("an answer")
+
+    resp = await mw.awrap_model_call(_request([HumanMessage("lights on in the living room?")]), handler)
+    assert resp.tool_calls[0]["args"]["entity_id"] == "script.ai_action_lights_on"
+
+
+@pytest.mark.asyncio
 async def test_skips_classification_while_fast_path_down():
     from app.health import ServiceHealth
 

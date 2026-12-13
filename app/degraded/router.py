@@ -26,7 +26,7 @@ from app.degraded.commands import (
 )
 from app.degraded.formatters import format_did_you_mean, format_trigger
 from app.tools.helpers.confirmations import display_action_name
-from app.degraded.matcher import match_action
+from app.degraded.matcher import match_action, starts_as_question
 from app.degraded.tools import ToolRunner
 
 log = logging.getLogger("agent.degraded")
@@ -117,6 +117,8 @@ class CommandRouter:
         if self._fast_path is None or not runner.has("trigger_action"):
             return None
         if self._fp_health is not None and self._fp_health.is_down:
+            return None
+        if starts_as_question(text):
             return None
         backend, menu_provider = self._fast_path
         try:

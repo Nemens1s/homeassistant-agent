@@ -383,7 +383,7 @@ async def test_glossary_refresh_task_swaps_the_glossary(monkeypatch):
         def set_glossary(self, glossary):
             self.glossary = glossary
 
-    monkeypatch.setattr(main, "load_glossary", fake_load)
+    monkeypatch.setattr("app.i18n.refresh.load_glossary", fake_load)
     monkeypatch.setattr(main, "_GLOSSARY_RETRY_SECONDS", 0)
     monkeypatch.setattr(main, "_GLOSSARY_REFRESH_SECONDS", 0)
     monkeypatch.setattr(main, "ws_is_ready", lambda ws: True)
@@ -415,7 +415,7 @@ async def test_glossary_refresh_logs_a_repeated_failure_once(monkeypatch, caplog
         def set_glossary(self, glossary):
             raise AssertionError("nothing to swap in")
 
-    monkeypatch.setattr(main, "load_glossary", failing_load)
+    monkeypatch.setattr("app.i18n.refresh.load_glossary", failing_load)
     monkeypatch.setattr(main, "_GLOSSARY_RETRY_SECONDS", 0)
     monkeypatch.setattr(main, "ws_is_ready", lambda ws: True)
     with caplog.at_level("WARNING", logger=main.log.name):
@@ -447,7 +447,7 @@ async def test_glossary_refresh_makes_no_requests_while_the_websocket_is_down(mo
     class Adapter:
         enabled = True
 
-    monkeypatch.setattr(main, "load_glossary", load)
+    monkeypatch.setattr("app.i18n.refresh.load_glossary", load)
     monkeypatch.setattr(main, "_GLOSSARY_RETRY_SECONDS", 0)
     task = asyncio.create_task(main._refresh_glossary_forever(
         Adapter(), None, Rest(), ["en"], hassil=object()))

@@ -21,6 +21,9 @@ class RemoteNeedleBackend:
         self._url = base_url.rstrip("/") + "/classify"
         self._client = httpx.AsyncClient(timeout=timeout)
 
+    async def aclose(self) -> None:
+        await self._client.aclose()
+
     async def classify(self, message: str, menu: Menu) -> Decision:
         name_to_id = _build_name_map(menu)
         id_to_item = {item.entity_id: item for item in menu.items}

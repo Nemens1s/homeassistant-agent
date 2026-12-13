@@ -39,8 +39,8 @@ from app.ha.rest import RestClient
 from app.ha.websocket import WebSocketClient, ws_is_ready
 from app.health import DOWN, UNKNOWN, ServiceHealth
 from app.i18n import build_language_adapter
-from app.i18n.glossary_source import load_glossary
-from app.intents import build_hassil_matcher, refresh_actions, refresh_names
+from app.i18n.refresh import refresh_glossary_once
+from app.intents import build_hassil_matcher
 from app.needle.menu import every_action_menu
 from app.i18n.store import LangOverlay
 from app.memory.store import NoteStore
@@ -64,30 +64,6 @@ _APP_LOGGERS = ("agent", "fast_path")
 _TOOLS_REFRESH_SECONDS = 300
 _GLOSSARY_REFRESH_SECONDS = 300
 _GLOSSARY_RETRY_SECONDS = 15
-
-
-async def refresh_glossary_once(language, ws, rest, languages,
-                                hassil=None, action_menu=None):
-    """One rebuild of the glossary from the HA registries, for the language
-    layer and the HassIL matcher's slot lists (*action_menu*: the shared
-    every-action menu). Returns the glossary, or None when nothing was read.
-    Read errors propagate."""
-    states = None
-    entity_ids = None
-    if hassil is not None:
-        states = await rest.list_states()
-        await refresh_actions(hassil, action_menu, states)
-        if not language.enabled:
-            entity_ids = hassil.named_entities
-    glossary = await load_glossary(ws, rest, languages, states=states,
-                                   entity_ids=entity_ids)
-    if glossary is None:
-        return None
-    if language.enabled:
-        language.set_glossary(glossary)
-    if hassil is not None:
-        await refresh_names(hassil, ws, states, glossary)
-    return glossary
 
 
 async def _refresh_glossary_forever(language, ws, rest, languages,

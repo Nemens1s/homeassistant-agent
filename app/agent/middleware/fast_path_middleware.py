@@ -17,6 +17,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from app.agent.llm_health import is_fast_path_outage
 from app.agent.run_scope import scope_from_running_graph
+from app.degraded.matcher import starts_as_question
 from app.tools.helpers.confirmations import confirmation_of, display_action_name
 from app.ha.websocket import ws_is_ready
 from app.agent.middleware.tool_subset_middleware import latest_human_text
@@ -173,6 +174,9 @@ class FastPathMiddleware(AgentMiddleware):
                 return await handler(request)
             if has_deferral_cue(latest_human_text(messages)):
                 self._record_skip("deferred")
+                return await handler(request)
+            if starts_as_question(latest_human_text(messages)):
+                self._record_skip("question")
                 return await handler(request)
 
             result = await self._classify(last.content)

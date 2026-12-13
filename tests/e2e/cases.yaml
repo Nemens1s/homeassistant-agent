@@ -64,3 +64,9 @@
   message: "is the vacuum running?"
   down: {tier: offline}
   up: {tier: prefetch, call: {tool: get_vacuum_state}}
+
+# A question never reaches Needle: while the LLM is up the pre-fetch reads the room
+- id: none_en_room_question_needle
+  message: "What's in my living room"
+  down: {tier: offline}
+  up: {tier: prefetch, call: {tool: list_devices}}
