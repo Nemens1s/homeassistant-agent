@@ -27,7 +27,7 @@ _FILLER = frozenset({
 })
 _QUESTION_WORDS = frozenset({
     "is", "are", "did", "does", "do", "was", "were", "what", "why", "when",
-    "how", "which", "who", "can", "could", "will", "would", "should",
+    "how", "which", "who", "where", "can", "could", "will", "would", "should",
 })
 _POLITE_MODALS = frozenset({"can", "could"})
 _NON_WORD = re.compile(r"[^\w\s]")
@@ -88,6 +88,17 @@ def _strip_polite_request(text: str) -> str:
     return " ".join(words[length:])
 
 
+def starts_as_question(text: str) -> bool:
+    """A question by its first word (ADR 0003): a trailing "?" alone does
+    not count, since STT adds one to commands, and "can you …" is a request."""
+    words = _words(text.strip())
+    if _polite_request_length(words) > 0:
+        return False
+    if not words:
+        return False
+    return words[0] in _QUESTION_WORDS
+
+
 def is_question(text: str) -> bool:
     stripped = text.strip()
     words = _words(stripped)
@@ -95,9 +106,7 @@ def is_question(text: str) -> bool:
         return False
     if stripped.endswith("?"):
         return True
-    if not words:
-        return False
-    return words[0] in _QUESTION_WORDS
+    return starts_as_question(stripped)
 
 
 def _covers(query: str, name: str) -> bool:

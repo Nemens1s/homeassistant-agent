@@ -8,6 +8,8 @@ __pycache__/
 .superpowers/
 .conversations/
 .evals/
+.e2e/
+tests/e2e/cases.local.yaml
 analysis/
 
 # Local runtime databases (telemetry, checkpoints) — never commit

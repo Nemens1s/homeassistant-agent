@@ -56,7 +56,7 @@ async def test_classify_span_miss():
         return AIMessage("llm reply")
 
     await mw.awrap_model_call(
-        SimpleNamespace(messages=[HumanMessage("what's the weather")], tools=[], runtime=None),
+        SimpleNamespace(messages=[HumanMessage("play some jazz")], tools=[], runtime=None),
         handler,
     )
     assert called == {"yes": True}
