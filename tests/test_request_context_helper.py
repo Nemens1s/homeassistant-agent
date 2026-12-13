@@ -1,3 +1,7 @@
+import asyncio
+
+import pytest
+
 from app.agent.run_scope import RequestFacts
 from app.config import Settings
 from app.tools.context import ToolContext
@@ -109,14 +113,44 @@ async def test_person_map_reads_states_once_within_ttl():
 async def test_person_map_rebuilds_after_ttl():
     now = [0.0]
     rest = FakeRest(_PEOPLE)
-    people = PersonMap(ttl=60.0, clock=lambda: now[0])
-    await people.get(rest)
+    people = PersonMap(rest, ttl=60.0, clock=lambda: now[0])
+    await people.get()
     now[0] = 59.0
-    await people.get(rest)
+    await people.get()
     assert rest.calls == 1
     now[0] = 61.0
-    await people.get(rest)
+    await people.get()
     assert rest.calls == 2
+
+
+class SlowRest(FakeRest):
+    def __init__(self, delay):
+        super().__init__(_PEOPLE)
+        self.delay = delay
+
+    async def list_states(self):
+        self.calls += 1
+        await asyncio.sleep(self.delay)
+        return self.states
+
+
+async def test_concurrent_misses_share_one_read():
+    rest = SlowRest(0.05)
+    people = PersonMap(rest)
+    results = await asyncio.gather(people.get(), people.get(), people.get())
+    assert rest.calls == 1
+    for result in results:
+        assert result["u1"] == ("Alice", "person.alice")
+
+
+async def test_timed_out_read_still_fills_the_map():
+    rest = SlowRest(0.1)
+    ctx = _ctx(rest=rest)
+    with pytest.raises(TimeoutError):
+        await asyncio.wait_for(user_person(ctx, "u1"), timeout=0.01)
+    await asyncio.sleep(0.2)
+    assert await user_person(ctx, "u1") == ("Alice", "person.alice")
+    assert rest.calls == 1
 
 
 async def test_person_map_does_not_cache_a_failure():

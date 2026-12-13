@@ -9,6 +9,7 @@ fail or stall over optional context. Not a tool module — registers nothing.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 
@@ -47,10 +48,8 @@ async def user_person(ctx, user_id: str | None) -> tuple[str, str] | None:
     """(person name, person entity_id) of the HA user, or None."""
     if not user_id:
         return None
-    try:
-        people = await ctx.people.get(ctx.rest)
-    except Exception:
-        log.debug("request context: person lookup failed", exc_info=True)
+    people = await ctx.people.get()
+    if people is None:
         return None
     person = people.get(user_id)
     if person is None:
@@ -62,8 +61,7 @@ async def user_person(ctx, user_id: str | None) -> tuple[str, str] | None:
 
 async def resolve_request_facts(ctx, device_id: str | None, user_id: str | None) -> RequestFacts:
     """Everything that resolved; the rest is left None."""
-    area = await device_area(ctx, device_id)
-    person = await user_person(ctx, user_id)
+    area, person = await asyncio.gather(device_area(ctx, device_id), user_person(ctx, user_id))
     area_id = None
     area_name = None
     if area is not None:

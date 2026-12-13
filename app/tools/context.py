@@ -23,11 +23,13 @@ class ToolContext:
     notes: Any = None
     lang: Any = field(default_factory=NoopLanguageAdapter)
     action_menu: Any = None
-    people: PersonMap = field(default_factory=PersonMap)
+    people: PersonMap | None = None
 
     def __post_init__(self) -> None:
         if self.skills_dir is None:
             self.skills_dir = Path(self.settings.skills_path)
+        if self.people is None:
+            self.people = PersonMap(self.rest)
 
 
 def ws_ready(ctx: "ToolContext") -> bool:

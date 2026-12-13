@@ -259,18 +259,25 @@ class ChatTurn:
         if ctx is None:
             return
         started = time.monotonic()
+        status = "resolved"
         try:
             self.facts = await asyncio.wait_for(
                 resolve_request_facts(ctx, context.device_id, context.user_id),
                 timeout=_CONTEXT_TIMEOUT_S,
             )
+        except TimeoutError:
+            log.debug("chat: request context timed out")
+            status = "timeout"
+            self.facts = RequestFacts()
         except Exception:
             log.debug("chat: request context not resolved", exc_info=True)
+            status = "error"
             self.facts = RequestFacts()
         _set_span(self._span, **{
             C.GOSLING_CONTEXT_AREA: self.facts.area_id,
             C.GOSLING_CONTEXT_PERSON: self.facts.person_entity_id,
             C.GOSLING_CONTEXT_DURATION_MS: round((time.monotonic() - started) * 1000),
+            C.GOSLING_CONTEXT_STATUS: status,
         })
 
     def configurable(self) -> dict:

@@ -12,3 +12,4 @@
 - A second DB connection serves labels/snapshots (the exporter's is owned by BatchSpanProcessor).
 - LangSmith env vars are cleared: nothing leaves the LAN.
 - Thumbs-down without a correction is not exported — nothing to assert.
+- Request context resolution records `gosling.context.duration_ms` and `gosling.context.status` (`resolved` / `timeout` / `error`) on the root span, so a timeout is not mistaken for a lookup that found nobody.

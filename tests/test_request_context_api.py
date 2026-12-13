@@ -142,7 +142,33 @@ def test_root_span_records_context(monkeypatch, reset_otel_provider):
     assert root.attributes[C.GOSLING_SATELLITE_ID] == "assist_satellite.living_room"
     assert root.attributes[C.GOSLING_CONTEXT_AREA] == "bedroom"
     assert root.attributes[C.GOSLING_CONTEXT_PERSON] == "person.alice"
-    assert root.attributes[C.GOSLING_CONTEXT_DURATION_MS] >= 0
+    duration = root.attributes[C.GOSLING_CONTEXT_DURATION_MS]
+    assert isinstance(duration, int)
+    assert 0 <= duration < 1500
+    assert root.attributes[C.GOSLING_CONTEXT_STATUS] == "resolved"
+
+
+def test_root_span_records_context_timeout(monkeypatch, reset_otel_provider):
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    from opentelemetry import trace as otel_trace
+    otel_trace.set_tracer_provider(provider)
+
+    async def slow(ctx, device_id, user_id):
+        await asyncio.sleep(5)
+        return _FACTS
+
+    monkeypatch.setattr(chat_mod, "resolve_request_facts", slow)
+    monkeypatch.setattr(chat_mod, "_CONTEXT_TIMEOUT_S", 0.05)
+    app = create_app(_settings(telemetry_enabled=False))
+    with TestClient(app) as client:
+        client.app.state.agent = RecordingAgent()
+        client.post("/api/chat", json={"message": "hello", "context": _CONTEXT})
+
+    root = [s for s in exporter.get_finished_spans() if s.name == C.SPAN_INVOKE_AGENT][0]
+    assert root.attributes[C.GOSLING_CONTEXT_STATUS] == "timeout"
+    assert C.GOSLING_CONTEXT_PERSON not in root.attributes
 
 
 def test_frontend_sends_ui_channel():
