@@ -11,6 +11,7 @@ import re
 import time
 from dataclasses import dataclass, field
 
+from app.cache import MISSING, TtlCache
 from app.constants import (
     AI_AUTOMATION_PREFIX,
     AI_SCRIPT_PREFIX,
@@ -167,30 +168,35 @@ async def _entity_unique_ids(ws) -> dict[str, str]:
 class MenuProvider:
     def __init__(self, rest, ttl_s: int = 60, prefixes=(AI_AUTOMATION_PREFIX,), ws=None,
                  exclude: tuple[str, ...] = (), opt_in=fast_path_opt_in,
-                 skip_disabled: bool = False):
+                 skip_disabled: bool = False, clock=time.monotonic):
         self._rest = rest
         self._opt_in = opt_in
         self._skip_disabled = skip_disabled
         self._ws = ws
-        self._ttl_s = ttl_s
         self._prefixes = tuple(prefixes)
         self._exclude = frozenset(exclude)
-        self._cached: Menu | None = None
-        self._fetched_at = 0.0
+        self._cache = TtlCache(ttl_s, clock=clock)
         self._desc_cache: dict[str, str] = {}
         self._params_cache: dict[str, dict] = {}
 
     def cached(self) -> Menu | None:
         """The last fetched menu, however old, or None before the first
         fetch. Never calls HA."""
-        return self._cached
+        menu = self._cache.last()
+        if menu is MISSING:
+            return None
+        return menu
 
     async def get(self, states: list[dict] | None = None) -> Menu:
-        """The menu, cached for the TTL. *states* is a REST state list the
+        """The menu, cached for the TTL; concurrent misses share one fetch and
+        a failed fetch raises, uncached. *states* is a REST state list the
         caller already has (fetched here when None)."""
-        now = time.monotonic()
-        if self._cached is not None and (now - self._fetched_at) < self._ttl_s:
-            return self._cached
+        async def load() -> Menu:
+            return await self._fetch(states)
+
+        return await self._cache.get(load)
+
+    async def _fetch(self, states: list[dict] | None) -> Menu:
         if states is None:
             states = await self._rest.list_states()
         candidates = []
@@ -242,10 +248,7 @@ class MenuProvider:
                 enabled=enabled,
             ))
         items.sort(key=_by_id)
-        menu = Menu(items=tuple(items), signature=_signature(items))
-        self._cached = menu
-        self._fetched_at = now
-        return menu
+        return Menu(items=tuple(items), signature=_signature(items))
 
 
 def every_action(description: str) -> bool:

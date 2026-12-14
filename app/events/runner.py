@@ -20,7 +20,7 @@ from typing import Any
 
 from langgraph.errors import GraphRecursionError
 
-from app.agent.history import close_stopped_turn
+from app.agent.history import close_stopped_turn, latest_human
 from app.agent.run_scope import scope_configurable
 from app.tools import registry
 from app.tools.adapter import LoopGuard, to_structured_tool
@@ -185,11 +185,10 @@ class EventRunner:
 def _this_run(messages: list) -> list:
     """Messages after this run's [EVENT] message. ainvoke returns the whole
     events-thread history, and tool calls from earlier runs must not count."""
-    start = 0
-    for index, message in enumerate(messages):
-        if getattr(message, "type", None) == "human":
-            start = index + 1
-    return messages[start:]
+    found = latest_human(messages)
+    if found is None:
+        return messages
+    return messages[found[0] + 1:]
 
 
 def _acting_tools(messages: list) -> list[str]:

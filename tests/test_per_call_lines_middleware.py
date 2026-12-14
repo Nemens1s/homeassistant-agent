@@ -10,7 +10,9 @@ from app.agent.middleware.per_call_lines_middleware import (
     SPOKEN_REPLY_LINE,
     PerCallLinesMiddleware,
     append_to_latest_user_turn,
+    build_lines,
     current_time_line,
+    latest_human,
     request_context_line,
 )
 from app.agent.run_scope import RequestFacts, RunScope
@@ -183,3 +185,35 @@ async def test_async_appends_request_context(monkeypatch):
     await PerCallLinesMiddleware().awrap_model_call(_model_request([HumanMessage("hi")]), handler)
     assert seen[0].messages[0].content.startswith("hi\n\nRequest context: ")
     assert '"Bedroom" (area_id: bedroom)' in seen[0].messages[0].content
+
+
+def test_latest_human_finds_latest_user_turn():
+    first, last = HumanMessage("a"), HumanMessage("b")
+    messages = [first, AIMessage("x"), last, ToolMessage("r", tool_call_id="1")]
+    assert latest_human(messages) == (2, last)
+    assert latest_human([AIMessage("x")]) is None
+
+
+async def test_build_lines_puts_providers_first_in_order():
+    async def one():
+        return "one"
+
+    async def empty():
+        return ""
+
+    async def two():
+        return "two"
+
+    lines = await build_lines([HumanMessage("hi")], RunScope(), "T", [one, empty, two])
+    assert lines == ["one", "two", "T"]
+
+
+async def test_build_lines_skips_providers_without_user_turn():
+    calls = []
+
+    async def provider():
+        calls.append(1)
+        return "block"
+
+    assert await build_lines([AIMessage("x")], RunScope(), "T", [provider]) == ["T"]
+    assert calls == []

@@ -20,7 +20,11 @@ from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage, Sys
 from langchain_core.utils.json import parse_partial_json
 
 from app.agent.factory import build_agent, build_system_prompt, tool_names
-from app.agent.middleware.per_call_lines_middleware import current_time_line, per_call_lines
+from app.agent.middleware.per_call_lines_middleware import (
+    append_to_latest_user_turn,
+    build_lines,
+    current_time_line,
+)
 from app.agent.run_scope import RunScope
 from app.agent.middleware.watched_entities import WatchedEntitiesContext
 from app.agent.llm import build_llm
@@ -422,14 +426,12 @@ async def _run_cases(settings, ctx, max_tier, verbose, save_results,
                                     tool_errors=tool_errors, trace=trace, direct=direct)
         else:
             bound = llm.bind_tools(case_tools)
-            user_turn = case["prompt"]
-            block = await home_context.context_block()
-            if block:
-                user_turn += "\n\n" + block
-            for line in per_call_lines(RunScope(), current_time_line()):
-                user_turn += "\n\n" + line
+            turn = [HumanMessage(case["prompt"])]
+            lines = await build_lines(turn, RunScope(), current_time_line(),
+                                      [home_context.context_block])
+            turn = append_to_latest_user_turn(turn, lines)
             start = time.monotonic()
-            msg = await bound.ainvoke([system, HumanMessage(user_turn)])
+            msg = await bound.ainvoke([system, *turn])
             duration = time.monotonic() - start
             ok, reason = check(case, msg.tool_calls, watched=watched)
             passed += ok

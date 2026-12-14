@@ -6,6 +6,18 @@ produces: the next patch by default (the bump workflow sets it), or a
 minor/major version set by hand in `pyproject.toml` + `config.yaml`
 (the workflow then leaves it alone).
 
+## 0.5.16
+
+### Changed
+
+- The watched-devices list now comes from one state read instead of one
+  read per device, which is faster before each model call. When no device
+  could be read, it tries again after 5 seconds instead of 20. Watched
+  devices that don't exist in Home Assistant are logged once as a warning.
+- Short-lived caches (people, the action menu, script configs, registries)
+  now share one fetch between requests that arrive together, and never keep
+  a failed read.
+
 ## 0.5.15
 
 ### Changed

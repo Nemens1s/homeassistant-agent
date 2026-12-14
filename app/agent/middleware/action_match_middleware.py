@@ -13,7 +13,6 @@ through silently. Never fails a request: any error falls through too."""
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import time
 
@@ -43,34 +42,35 @@ _FAILURE_BACKOFF_S = 15
 
 class ActionRowsProvider:
     """Matcher rows ({entity_id, name, params, exact_match}) from a
-    MenuProvider of every action. The menu provider owns the TTL cache; this
-    adds a lock (one fetch at a time) and a short backoff after a failure."""
+    MenuProvider of every action. The menu provider owns the TTL cache and
+    shares one in-flight fetch between concurrent callers; this adds a short
+    backoff after a failure."""
 
-    def __init__(self, menu_provider, backoff_s: float = _FAILURE_BACKOFF_S, prefixes=None):
+    def __init__(self, menu_provider, backoff_s: float = _FAILURE_BACKOFF_S, prefixes=None,
+                 clock=time.monotonic):
         self._menu_provider = menu_provider
         self._prefixes = tuple(prefixes) if prefixes else None
         self._backoff_s = backoff_s
+        self._clock = clock
         self._failed_at: float | None = None
-        self._lock = asyncio.Lock()
 
     def _backing_off(self) -> bool:
         if self._failed_at is None:
             return False
-        return time.monotonic() - self._failed_at < self._backoff_s
+        return self._clock() < self._failed_at + self._backoff_s
 
     async def get(self) -> list[dict]:
         if self._backing_off():
             return []
-        async with self._lock:
+        try:
+            menu = await self._menu_provider.get()
+        except Exception as exc:
             if self._backing_off():
                 return []
-            try:
-                menu = await self._menu_provider.get()
-            except Exception as exc:
-                self._failed_at = time.monotonic()
-                log.warning("action match: could not list actions (%s); skipping for %ss",
-                            exc, self._backoff_s)
-                return []
+            self._failed_at = self._clock()
+            log.warning("action match: could not list actions (%s); skipping for %ss",
+                        exc, self._backoff_s)
+            return []
         self._failed_at = None
         rows = []
         for item in menu.items:

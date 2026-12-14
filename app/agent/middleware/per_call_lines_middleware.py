@@ -5,6 +5,7 @@ from datetime import datetime
 from langchain.agents.middleware import AgentMiddleware
 from langchain_core.messages import SystemMessage
 
+from app.agent.history import latest_human
 from app.agent.run_scope import ASSIST_CHANNEL, RequestFacts, RunScope, scope_from_running_graph
 
 SPOKEN_REPLY_LINE = (
@@ -55,10 +56,26 @@ def per_call_lines(scope: RunScope, time_line: str) -> list[str]:
 def has_user_turn(messages: list) -> bool:
     """Whether append_to_latest_user_turn has a user turn to carry lines, so
     a caller can skip building lines that would be thrown away."""
-    for i in range(len(messages) - 1, -1, -1):
-        if getattr(messages[i], "type", None) == "human":
-            return isinstance(messages[i].content, (str, list))
-    return False
+    found = latest_human(messages)
+    if found is None:
+        return False
+    return isinstance(found[1].content, (str, list))
+
+
+async def build_lines(messages: list, scope: RunScope, time_line: str,
+                      providers=()) -> list[str]:
+    """Every per-call line in its fixed order: each provider's text (awaited
+    in order, empty ones skipped; only when there is a user turn to carry
+    it), then per_call_lines. The middleware's async path and the eval
+    runner's plain runs both build their user turn through this."""
+    lines = []
+    if has_user_turn(messages):
+        for provider in providers:
+            text = await provider()
+            if text:
+                lines.append(text)
+    lines.extend(per_call_lines(scope, time_line))
+    return lines
 
 
 def append_to_latest_user_turn(messages: list, lines: list[str]) -> list | None:
@@ -67,14 +84,10 @@ def append_to_latest_user_turn(messages: list, lines: list[str]) -> list | None:
     copied; the originals are untouched."""
     if isinstance(lines, str):
         raise TypeError("lines must be a list of strings, not a str")
-    index = None
-    for i in range(len(messages) - 1, -1, -1):
-        if getattr(messages[i], "type", None) == "human":
-            index = i
-            break
-    if index is None:
+    found = latest_human(messages)
+    if found is None:
         return None
-    original = messages[index]
+    index, original = found
     if isinstance(original.content, str):
         content = original.content
         for line in lines:
@@ -97,19 +110,15 @@ class PerCallLinesMiddleware(AgentMiddleware):
     before it stays a cacheable prefix; with no user turn it falls back into
     the system prompt. The checkpointed messages are never changed.
 
-    ``home_context`` is an optional async provider (WatchedEntitiesContext);
-    its block leads the lines on the async path only."""
+    ``providers`` are async callables returning text (e.g.
+    WatchedEntitiesContext.context_block); their lines lead, on the async
+    path only."""
 
-    def __init__(self, home_context=None):
+    def __init__(self, providers=()):
         super().__init__()
-        self._home_context = home_context
+        self._providers = list(providers)
 
-    def _prepare(self, request, block: str = ""):
-        time_line = current_time_line()
-        lines = []
-        if block:
-            lines.append(block)
-        lines.extend(per_call_lines(scope_from_running_graph(), time_line))
+    def _apply(self, request, lines: list[str], time_line: str):
         messages = append_to_latest_user_turn(request.messages, lines)
         if messages is not None:
             return request.override(messages=messages)
@@ -119,10 +128,12 @@ class PerCallLinesMiddleware(AgentMiddleware):
         return request.override(system_message=SystemMessage(base + time_line))
 
     def wrap_model_call(self, request, handler):
-        return handler(self._prepare(request))
+        time_line = current_time_line()
+        lines = per_call_lines(scope_from_running_graph(), time_line)
+        return handler(self._apply(request, lines, time_line))
 
     async def awrap_model_call(self, request, handler):
-        block = ""
-        if self._home_context is not None and has_user_turn(request.messages):
-            block = await self._home_context.context_block()
-        return await handler(self._prepare(request, block))
+        time_line = current_time_line()
+        lines = await build_lines(request.messages, scope_from_running_graph(), time_line,
+                                  self._providers)
+        return await handler(self._apply(request, lines, time_line))

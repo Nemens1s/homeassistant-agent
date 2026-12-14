@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from langchain.agents.middleware import AgentMiddleware
 
+from app.agent.history import latest_human
 from app.agent.tool_router import select_tools
 
 
@@ -9,20 +10,24 @@ def latest_human_text(messages: list) -> str:
     """The most recent user message as plain text — the routing signal. Stays
     constant across a run's model calls (the human turn doesn't change while the
     agent loops), so the tool subset is stable within a run."""
-    for m in reversed(messages):
-        if getattr(m, "type", None) == "human":
-            content = m.content
-            if isinstance(content, str):
-                return content
-            if isinstance(content, list):
-                parts = []
-                for p in content:
-                    if isinstance(p, dict):
-                        parts.append(p.get("text", ""))
-                    else:
-                        parts.append(str(p))
-                return " ".join(parts)
-    return ""
+    end = len(messages)
+    while True:
+        found = latest_human(messages[:end])
+        if found is None:
+            return ""
+        index, message = found
+        content = message.content
+        if isinstance(content, str):
+            return content
+        if isinstance(content, list):
+            parts = []
+            for p in content:
+                if isinstance(p, dict):
+                    parts.append(p.get("text", ""))
+                else:
+                    parts.append(str(p))
+            return " ".join(parts)
+        end = index
 
 
 class ToolSubsetMiddleware(AgentMiddleware):

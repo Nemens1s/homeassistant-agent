@@ -116,3 +116,12 @@ def display_transcript(messages) -> list[dict]:
             if text.strip():
                 turns.append({"role": "bot", "text": text})
     return turns
+
+
+def latest_human(messages: list) -> tuple[int, object] | None:
+    """(index, message) of the latest user turn, or None when there is none.
+    The one place that decides which message is "the user's turn"."""
+    for i in range(len(messages) - 1, -1, -1):
+        if getattr(messages[i], "type", None) == "human":
+            return i, messages[i]
+    return None

@@ -84,8 +84,8 @@ class _OneItemMenu:
 
 
 class _Rest:
-    async def get_state(self, eid):
-        return {"entity_id": eid, "state": "docked", "attributes": {}}
+    async def list_states(self):
+        return [{"entity_id": "vacuum.x", "state": "docked", "attributes": {}}]
 
 
 @dataclass
@@ -110,9 +110,10 @@ async def test_fastpath_classifies_raw_text_without_watched_entities_block():
         if isinstance(m, (FastPathMiddleware, PerCallLinesMiddleware)):
             chain.append(m)
     assert len(chain) == 2
-    assert chain[-1]._home_context is not None
+    seen = []
 
     async def model(request):
+        seen.append(request.messages[-1].content)
         return AIMessage(content="ok")
 
     handler = model
@@ -121,6 +122,7 @@ async def test_fastpath_classifies_raw_text_without_watched_entities_block():
     await handler(_Req(messages=[HumanMessage("turn off concorde")]))
 
     assert backend.messages == ["turn off concorde"]
+    assert "<home_context>" in seen[0]
 
 
 def test_prefetch_sits_inside_fastpath_and_outside_per_call_lines():

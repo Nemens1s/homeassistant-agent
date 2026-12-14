@@ -17,6 +17,8 @@ from typing import Any
 
 import websockets
 
+from app.cache import TtlCache
+
 log = logging.getLogger("agent.ws")
 
 READ_ONLY_COMMANDS: tuple[str, ...] = (
@@ -49,14 +51,15 @@ def ws_is_ready(ws: Any) -> bool:
 
 
 class WebSocketClient:
-    def __init__(self, url: str, token: str, request_timeout: float = 10.0):
+    def __init__(self, url: str, token: str, request_timeout: float = 10.0,
+                 clock: Callable[[], float] = time.monotonic):
         self._url = url
         self._token = token
         self._timeout = request_timeout
         self._conn: Any = None
         self._pending: dict[int, asyncio.Future] = {}
         self._next_id = 1
-        self._cache: dict[str, tuple[float, Any]] = {}
+        self._cache = TtlCache(60.0, clock=clock)
         self._runner: asyncio.Task | None = None
         self._connected = asyncio.Event()
         self._closing = False
@@ -193,12 +196,12 @@ class WebSocketClient:
         return await self._send_request(msg_type, **payload)
 
     async def request_cached(self, msg_type: str, ttl: float = 60.0) -> Any:
-        hit = self._cache.get(msg_type)
-        if hit is not None and time.monotonic() - hit[0] < ttl:
-            return hit[1]
-        result = await self.request(msg_type)
-        self._cache[msg_type] = (time.monotonic(), result)
-        return result
+        """Cached for *ttl* per msg_type; concurrent misses share one request,
+        failures are not cached and a disconnect clears the cache."""
+        async def load() -> Any:
+            return await self.request(msg_type)
+
+        return await self._cache.get(load, key=msg_type, ttl=ttl)
 
     async def _run(self) -> None:
         backoff = 1
