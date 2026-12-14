@@ -1,6 +1,9 @@
 import json
+from pathlib import Path
 
 import pytest
+import yaml
+from pydantic import ValidationError
 
 from app.config import Settings, load_settings
 
@@ -114,9 +117,7 @@ def test_shipped_addon_options_allow_actions_off_by_default():
     assert "max_tier" not in cfg["options"]
 
 
-from pathlib import Path
 
-import yaml
 
 _EVENT_MEMORY_KEYS = (
     "watched_entities",
@@ -151,9 +152,6 @@ def test_addon_config_mirrors_event_memory_settings():
         if key in _VISIBLE_EVENT_MEMORY_KEYS:
             assert key in config["options"], key
 
-
-import pytest
-from pydantic import ValidationError
 
 
 @pytest.mark.parametrize("field", [

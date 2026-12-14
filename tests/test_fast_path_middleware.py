@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from app.fast_path.backend import Decision, FakeBackend
-from app.agent.middleware.fast_path_middleware import FastPathMiddleware
+from app.agent.middleware.fast_path_middleware import FastPathMiddleware, has_deferral_cue
 from app.telemetry.conventions import FASTPATH_PREFIX
 from app.needle.menu import Menu, MenuItem
 
@@ -243,7 +243,6 @@ async def test_no_required_field_in_schema_triggers_without_args():
     assert resp.tool_calls[0]["args"]["entity_id"] == "script.ai_action_lights_on"
 
 
-from app.agent.middleware.fast_path_middleware import has_deferral_cue
 
 
 @pytest.mark.parametrize("text", [

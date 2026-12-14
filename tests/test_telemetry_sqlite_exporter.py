@@ -9,7 +9,6 @@ import sqlite3
 
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor, SpanExportResult
-from opentelemetry.trace import SpanKind
 
 from app.telemetry.store import open_store
 from app.telemetry.sqlite_exporter import SqliteSpanExporter
@@ -64,13 +63,9 @@ def test_out_of_order_child_before_parent(tmp_path):
     Export a chat (model_calls) span first, then the parent request span.
     Both rows must land with correct values; no FK violation must drop a row.
     """
-    import time
-    from opentelemetry.sdk.trace import ReadableSpan
     from opentelemetry.sdk.trace.export import SimpleSpanProcessor
-    from opentelemetry.trace import SpanContext, TraceFlags
     from opentelemetry.sdk.trace import TracerProvider
     from opentelemetry.sdk.resources import Resource
-    from opentelemetry.sdk.trace import ReadableSpan as RS
 
     conn = open_store(str(tmp_path / "t.sqlite"))
     exporter = SqliteSpanExporter(conn)
