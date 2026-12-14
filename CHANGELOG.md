@@ -6,6 +6,16 @@ produces: the next patch by default (the bump workflow sets it), or a
 minor/major version set by hand in `pyproject.toml` + `config.yaml`
 (the workflow then leaves it alone).
 
+## 0.5.12
+
+### Changed
+
+- Requests from a signed-in Home Assistant user start faster: the list of
+  people is read from Home Assistant at most once a minute instead of on
+  every request, and the room and speaker are looked up together. The
+  request trace now records how long that took and whether it timed out
+  (`gosling.context.duration_ms`, `gosling.context.status`).
+
 ## 0.5.11
 
 ### Added

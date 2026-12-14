@@ -9,6 +9,7 @@ fail or stall over optional context. Not a tool module — registers nothing.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 
@@ -47,28 +48,20 @@ async def user_person(ctx, user_id: str | None) -> tuple[str, str] | None:
     """(person name, person entity_id) of the HA user, or None."""
     if not user_id:
         return None
-    try:
-        states = await ctx.rest.list_states()
-    except Exception:
-        log.debug("request context: person lookup failed", exc_info=True)
+    people = await ctx.people.get()
+    if people is None:
         return None
-    for state in states:
-        entity_id = state.get("entity_id", "")
-        if not entity_id.startswith("person."):
-            continue
-        attributes = state.get("attributes") or {}
-        if attributes.get("user_id") != user_id:
-            continue
-        friendly_name = attributes.get("friendly_name") or entity_id
-        canonical, _aliases = resolve_name(friendly_name, ctx.settings)
-        return canonical, entity_id
-    return None
+    person = people.get(user_id)
+    if person is None:
+        return None
+    friendly_name, entity_id = person
+    canonical, _aliases = resolve_name(friendly_name, ctx.settings)
+    return canonical, entity_id
 
 
 async def resolve_request_facts(ctx, device_id: str | None, user_id: str | None) -> RequestFacts:
     """Everything that resolved; the rest is left None."""
-    area = await device_area(ctx, device_id)
-    person = await user_person(ctx, user_id)
+    area, person = await asyncio.gather(device_area(ctx, device_id), user_person(ctx, user_id))
     area_id = None
     area_name = None
     if area is not None:

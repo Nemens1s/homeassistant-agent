@@ -63,6 +63,9 @@ GOSLING_SATELLITE_ID = "gosling.context.satellite_id"
 GOSLING_CONTEXT_AREA = "gosling.context.area"
 GOSLING_CONTEXT_PERSON = "gosling.context.person"
 
+GOSLING_CONTEXT_DURATION_MS = "gosling.context.duration_ms"
+GOSLING_CONTEXT_STATUS = "gosling.context.status"
+
 # Configured LLM provider (e.g. "llamacpp", "openai"); paired with gen_ai.request.model
 GOSLING_LLM_PROVIDER = "gosling.llm.provider"
 
