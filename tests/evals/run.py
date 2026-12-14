@@ -22,7 +22,7 @@ from langchain_core.utils.json import parse_partial_json
 from app.agent.factory import build_agent, build_system_prompt, tool_names
 from app.agent.middleware.per_call_lines_middleware import current_time_line, per_call_lines
 from app.agent.run_scope import RunScope
-from app.agent.middleware.watched_entities_middleware import WatchedEntitiesMiddleware
+from app.agent.middleware.watched_entities import WatchedEntitiesContext
 from app.agent.llm import build_llm
 from app.agent.tool_router import select_tools
 from app.config import load_settings
@@ -73,7 +73,7 @@ def _forbidden(case: dict) -> list[str]:
 def _context_answer_allowed(case: dict, watched) -> bool:
     """Whether the case may be answered with no tool call: its entity is
     watched, so its state is already in the <home_context> block production
-    attaches to the user turn (WatchedEntitiesMiddleware)."""
+    attaches to the user turn (PerCallLinesMiddleware)."""
     entity = case.get("context_answer_ok")
     return bool(entity) and entity in watched
 
@@ -381,7 +381,7 @@ async def _run_cases(settings, ctx, max_tier, verbose, save_results,
         output["sampling_overrides"] = sampling_overrides
 
     watched = settings.watched_entities
-    home_context = WatchedEntitiesMiddleware(ctx.rest, watched)
+    home_context = WatchedEntitiesContext(ctx.rest, watched)
 
     cases = yaml.safe_load(CASES_FILE.read_text())
     passed = 0

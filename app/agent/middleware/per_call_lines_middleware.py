@@ -52,6 +52,15 @@ def per_call_lines(scope: RunScope, time_line: str) -> list[str]:
     return lines
 
 
+def has_user_turn(messages: list) -> bool:
+    """Whether append_to_latest_user_turn has a user turn to carry lines, so
+    a caller can skip building lines that would be thrown away."""
+    for i in range(len(messages) - 1, -1, -1):
+        if getattr(messages[i], "type", None) == "human":
+            return isinstance(messages[i].content, (str, list))
+    return False
+
+
 def append_to_latest_user_turn(messages: list, lines: list[str]) -> list | None:
     """Copy of ``messages`` with ``lines`` appended to the latest user turn, or
     None when there is no user turn to carry them. Only that one message is
@@ -82,15 +91,25 @@ def append_to_latest_user_turn(messages: list, lines: list[str]) -> list | None:
 
 
 class PerCallLinesMiddleware(AgentMiddleware):
-    """Appends the per-call lines (request context, reply style, current time)
-    to the latest user turn in one pass, for this model call only. The time is
-    the very last text in the prompt so everything before it stays a cacheable
-    prefix; with no user turn it falls back into the system prompt. The
-    checkpointed messages are never changed."""
+    """Appends the per-call lines (<home_context>, request context, reply
+    style, current time) to the latest user turn in one pass, for this model
+    call only. The time is the very last text in the prompt so everything
+    before it stays a cacheable prefix; with no user turn it falls back into
+    the system prompt. The checkpointed messages are never changed.
 
-    def _prepare(self, request):
+    ``home_context`` is an optional async provider (WatchedEntitiesContext);
+    its block leads the lines on the async path only."""
+
+    def __init__(self, home_context=None):
+        super().__init__()
+        self._home_context = home_context
+
+    def _prepare(self, request, block: str = ""):
         time_line = current_time_line()
-        lines = per_call_lines(scope_from_running_graph(), time_line)
+        lines = []
+        if block:
+            lines.append(block)
+        lines.extend(per_call_lines(scope_from_running_graph(), time_line))
         messages = append_to_latest_user_turn(request.messages, lines)
         if messages is not None:
             return request.override(messages=messages)
@@ -103,4 +122,7 @@ class PerCallLinesMiddleware(AgentMiddleware):
         return handler(self._prepare(request))
 
     async def awrap_model_call(self, request, handler):
-        return await handler(self._prepare(request))
+        block = ""
+        if self._home_context is not None and has_user_turn(request.messages):
+            block = await self._home_context.context_block()
+        return await handler(self._prepare(request, block))
