@@ -9,6 +9,8 @@ Usage:
 
 import sqlite3
 
+from app.db import connect, transaction
+
 from app.telemetry.conventions import (
     ACTION_MATCH_MODEL,
     ACTION_MATCH_PREFIX,
@@ -744,7 +746,6 @@ def insert_label(
         "VALUES (?, ?, ?, ?, ?, ?, ?)",
         (request_id, ts, source, rating, correct_tool, correct_entity_id, note),
     )
-    conn.commit()
     return cur.lastrowid
 
 
@@ -759,9 +760,7 @@ def open_store(path: str, *, check_same_thread: bool = False) -> sqlite3.Connect
     the FastAPI app.  Callers that want strict per-thread ownership can pass
     ``check_same_thread=True``.
     """
-    conn = sqlite3.connect(path, check_same_thread=check_same_thread)
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA foreign_keys=ON")
+    conn = connect(path, check_same_thread=check_same_thread)
     apply_migrations(conn)
     return conn
 
@@ -775,9 +774,11 @@ def apply_migrations(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)")
     row = conn.execute("SELECT version FROM schema_version").fetchone()
     current = row[0] if row else 0
+    if current == SCHEMA_VERSION:
+        return
     for i, sql in enumerate(_MIGRATIONS, start=1):
         if i > current:
             conn.executescript(sql)
-    conn.execute("DELETE FROM schema_version")
-    conn.execute("INSERT INTO schema_version (version) VALUES (?)", (SCHEMA_VERSION,))
-    conn.commit()
+    with transaction(conn):
+        conn.execute("DELETE FROM schema_version")
+        conn.execute("INSERT INTO schema_version (version) VALUES (?)", (SCHEMA_VERSION,))

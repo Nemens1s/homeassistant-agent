@@ -31,6 +31,8 @@ async def health(request: Request) -> dict:
     mt_health = getattr(state, "mt_health", None)
     lang_mt_state = mt_health.state if mt_health is not None else None
     ws_ok = state.ws is not None and state.ws.connected
+    audit = getattr(state, "audit", None)
+    audit_ok = audit is not None and audit.available
     return {
         "status": "ok" if (ha_ok and llm_ok) else "degraded",
         "ha": ha_ok,
@@ -42,6 +44,7 @@ async def health(request: Request) -> dict:
         "fast_path_state": fast_path_state,
         "lang_mt_state": lang_mt_state,
         "websocket": ws_ok,
+        "audit": audit_ok,
     }
 
 

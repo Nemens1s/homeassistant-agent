@@ -1,7 +1,6 @@
 """Tests for Task 17: read queries, derived views, and telemetry API endpoints."""
 from __future__ import annotations
 
-import sqlite3
 import pytest
 
 from app.telemetry.store import open_store, summary, recent_requests
@@ -178,7 +177,6 @@ def test_summary_has_duration_percentiles_keys(tmp_path):
 
 def test_v1_to_v2_migration_creates_views(tmp_path):
     """Open a v1 store, verify it's at version 1, then re-open to apply v2."""
-    import importlib
     import unittest.mock as mock
 
     with mock.patch("app.telemetry.store.SCHEMA_VERSION", 1):

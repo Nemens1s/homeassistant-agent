@@ -77,6 +77,9 @@ detail lives. Read the linked ADR before changing the area.
   (`api/spoken.py`). `/api/health` always returns 200.
 - `cache.py` — `TtlCache`, the one TTL cache (coalesced misses, failures
   never cached, stamp after load). No hand-rolled caches. ADR 0013.
+- `db.py` — the app's only `sqlite3.connect` (the checkpointer opens its
+  own): autocommit, 5 s busy timeout, WAL; group writes with
+  `transaction()`. Stores fail open. ADR 0009.
 - `retention.py` — daily pruning of telemetry and idle threads. ADR 0009.
 
 ## Hard rules

@@ -1,6 +1,5 @@
 """Tests for Task 16: labels store write and POST /api/labels endpoint."""
 
-import pytest
 
 from app.telemetry.store import open_store, insert_label
 

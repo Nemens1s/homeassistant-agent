@@ -1,6 +1,6 @@
 import pytest
 
-from app.degraded.matcher import is_question, match_action, normalise, score, starts_as_question, starts_as_question
+from app.degraded.matcher import is_question, match_action, normalise, score, starts_as_question
 
 ROWS = [
     {"entity_id": "script.ai_action_lights_on", "name": "AI Action: Living Room Lights On"},

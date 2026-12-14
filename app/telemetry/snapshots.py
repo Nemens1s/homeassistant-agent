@@ -56,7 +56,6 @@ def _register(conn, table, column, hash_value, payload):
     if exists is None:
         conn.execute(f"INSERT INTO {table} (hash, {column}, first_seen) VALUES (?, ?, ?)",
                      (hash_value, payload, _now()))
-        conn.commit()
     return hash_value
 
 

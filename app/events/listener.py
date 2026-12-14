@@ -111,6 +111,16 @@ class EventListener:
         if not await self._ai_switch_on():
             log.info("events: AI actions switched off — notes %s left pending", note_ids)
             return
-        self._notes.mark_fired(note_ids, datetime.now(timezone.utc))
-        log.info("events: firing notes=%s trigger=%s", note_ids, trigger)
-        await self._runner.run(trigger, notes)
+        marked = self._notes.mark_fired(note_ids, datetime.now(timezone.utc))
+        to_run = []
+        for note in notes:
+            if note.id in marked:
+                to_run.append(note)
+        if not to_run:
+            log.warning("events: notes %s not marked fired — not running them", note_ids)
+            return
+        fired_ids = []
+        for note in to_run:
+            fired_ids.append(note.id)
+        log.info("events: firing notes=%s trigger=%s", fired_ids, trigger)
+        await self._runner.run(trigger, to_run)

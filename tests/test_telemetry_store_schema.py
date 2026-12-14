@@ -60,3 +60,12 @@ def test_a_v4_store_upgrades_to_exclude_hassil_calls_from_choices():
     store_mod.apply_migrations(conn)
     view = conn.execute("SELECT sql FROM sqlite_master WHERE name='tool_offer_stats'").fetchone()[0]
     assert "hassil-" in view
+
+
+def test_reopening_a_current_store_writes_nothing(tmp_path):
+    path = str(tmp_path / "t.sqlite")
+    open_store(path).close()
+    conn = open_store(path)
+    assert conn.total_changes == 0
+    assert conn.execute("SELECT version FROM schema_version").fetchall() == [(SCHEMA_VERSION,)]
+    conn.close()

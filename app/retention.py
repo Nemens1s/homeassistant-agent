@@ -27,6 +27,8 @@ import logging
 import sqlite3
 from datetime import datetime, timedelta, timezone
 
+from app.db import connect, transaction
+
 log = logging.getLogger("agent.retention")
 
 _FIRST_RUN_DELAY_S = 60
@@ -56,21 +58,20 @@ def prune_telemetry(conn: sqlite3.Connection, days: int, now: datetime) -> int:
         "SELECT request_id FROM requests WHERE ts_start < ? "
         "AND request_id NOT IN (SELECT request_id FROM labels)"
     )
-    for table in _TELEMETRY_CHILD_TABLES:
-        conn.execute(f"DELETE FROM {table} WHERE request_id IN ({old})", (cutoff,))
-    cur = conn.execute(f"DELETE FROM requests WHERE request_id IN ({old})", (cutoff,))
-    conn.commit()
+    with transaction(conn):
+        for table in _TELEMETRY_CHILD_TABLES:
+            conn.execute(f"DELETE FROM {table} WHERE request_id IN ({old})", (cutoff,))
+        cur = conn.execute(f"DELETE FROM requests WHERE request_id IN ({old})", (cutoff,))
     return cur.rowcount
 
 
 class ThreadActivity:
-    """When each checkpointed thread last changed. Lives in the checkpoint DB."""
+    """When each checkpointed thread last changed. Lives in the checkpoint DB.
+    Raises if the DB cannot be opened; `start_retention` then runs without
+    thread pruning (ADR 0009)."""
 
     def __init__(self, path: str) -> None:
-        self._conn = sqlite3.connect(path, check_same_thread=False)
-        self._conn.execute("PRAGMA journal_mode=WAL")
-        self._conn.execute(_ACTIVITY_SCHEMA)
-        self._conn.commit()
+        self._conn = connect(path, schema=_ACTIVITY_SCHEMA)
 
     def stale_threads(self, days: int, now: datetime) -> list[str]:
         """Record what changed since the last call, then return the threads
@@ -88,13 +89,13 @@ class ThreadActivity:
             known[thread_id] = checkpoint_id
 
         stamp = _iso(now)
-        for thread_id, checkpoint_id in rows:
-            if known.get(thread_id) != checkpoint_id:
-                self._conn.execute(
-                    "INSERT OR REPLACE INTO thread_activity VALUES (?, ?, ?)",
-                    (thread_id, checkpoint_id, stamp),
-                )
-        self._conn.commit()
+        with transaction(self._conn):
+            for thread_id, checkpoint_id in rows:
+                if known.get(thread_id) != checkpoint_id:
+                    self._conn.execute(
+                        "INSERT OR REPLACE INTO thread_activity VALUES (?, ?, ?)",
+                        (thread_id, checkpoint_id, stamp),
+                    )
 
         cutoff = _iso(now - timedelta(days=days))
         stale = []
@@ -106,7 +107,6 @@ class ThreadActivity:
 
     def forget(self, thread_id: str) -> None:
         self._conn.execute("DELETE FROM thread_activity WHERE thread_id = ?", (thread_id,))
-        self._conn.commit()
 
     def close(self) -> None:
         self._conn.close()

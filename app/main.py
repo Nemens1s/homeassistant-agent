@@ -69,6 +69,7 @@ async def _start_core(app: FastAPI, cfg: Settings, stack: AsyncExitStack):
     clients = await startup.start_ha_clients(cfg, stack)
     app.state.rest = clients.rest
     app.state.ws = clients.ws
+    app.state.audit = clients.audit
     lang = startup.start_language_layer(cfg, stack)
     app.state.language = lang.adapter
     app.state.lang_overlay = lang.overlay

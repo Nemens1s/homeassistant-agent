@@ -1,7 +1,6 @@
 """Tests for Task 13: request root span, request_id in responses."""
 from __future__ import annotations
 
-import pytest
 from langchain_core.messages import AIMessage
 
 from app.api.chat import ChatResponse

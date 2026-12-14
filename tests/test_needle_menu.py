@@ -1,4 +1,4 @@
-from app.constants import AI_AUTOMATION_PREFIX, AI_SCRIPT_PREFIX_ACTION
+from app.constants import AI_SCRIPT_PREFIX_ACTION
 import pytest
 
 from app.needle.menu import MenuProvider, exact_match_opt_in, fields_to_parameters, needle_description

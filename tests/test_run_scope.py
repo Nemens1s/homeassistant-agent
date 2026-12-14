@@ -96,9 +96,7 @@ from app.agent.run_scope import (  # noqa: E402
     AREA_ID_KEY,
     AREA_NAME_KEY,
     RequestFacts,
-    RunScope,
     facts_configurable,
-    scope_from_config,
     scope_from_running_graph,
 )
 

@@ -40,6 +40,7 @@ from datetime import datetime, timezone
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 
+from app.db import transaction
 from app.telemetry import conventions as c
 
 _log = logging.getLogger("telemetry")
@@ -97,13 +98,18 @@ class SqliteSpanExporter(SpanExporter):
 
         ordered = sorted(spans, key=sort_key)
 
-        for span in ordered:
-            try:
-                self._export_one(span)
-            except Exception:
-                _log.exception(
-                    "SqliteSpanExporter: error mapping span name=%r", span.name
-                )
+        with transaction(self._conn):
+            for span in ordered:
+                try:
+                    self._export_one(span)
+                except sqlite3.OperationalError:
+                    raise
+                except Exception:
+                    _log.exception(
+                        "SqliteSpanExporter: error mapping span name=%r", span.name
+                    )
+                if not self._conn.in_transaction:
+                    raise sqlite3.OperationalError("batch transaction rolled back by SQLite")
 
     def _export_one(self, span: ReadableSpan) -> None:
         name = span.name
@@ -146,7 +152,6 @@ class SqliteSpanExporter(SpanExporter):
             """,
             (trace_id,),
         )
-        self._conn.commit()
 
     def _write_request(self, span: ReadableSpan) -> None:
         trace_id = self._trace_id(span)
@@ -196,7 +201,6 @@ class SqliteSpanExporter(SpanExporter):
                 _attr(span, c.GOSLING_TTFT_MS),
             ),
         )
-        self._conn.commit()
 
     def _write_model_call(self, span: ReadableSpan) -> None:
         span_id = self._span_id(span)
@@ -241,7 +245,6 @@ class SqliteSpanExporter(SpanExporter):
                 _bool_to_int(templated_val) if templated_val is not None else 0,
             ),
         )
-        self._conn.commit()
 
     def _write_tool_call(self, span: ReadableSpan) -> None:
         span_id = self._span_id(span)
@@ -275,7 +278,6 @@ class SqliteSpanExporter(SpanExporter):
                 raw_result,
             ),
         )
-        self._conn.commit()
 
     def _write_fast_path_decision(self, span: ReadableSpan) -> None:
         trace_id = self._trace_id(span)
@@ -305,4 +307,3 @@ class SqliteSpanExporter(SpanExporter):
                 duration,
             ),
         )
-        self._conn.commit()
