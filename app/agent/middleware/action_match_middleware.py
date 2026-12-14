@@ -34,8 +34,6 @@ from app.telemetry import conventions
 
 log = logging.getLogger("action_match")
 
-ACTION_MATCH_PREFIX = conventions.ACTION_MATCH_PREFIX
-ACTION_MATCH_MODEL = conventions.ACTION_MATCH_MODEL
 
 _FAILURE_BACKOFF_S = 15
 
@@ -101,7 +99,7 @@ class ActionMatchMiddleware(AgentMiddleware):
         messages = request.messages
         last = messages[-1] if messages else None
 
-        if is_synthetic_result(last, ACTION_MATCH_PREFIX):
+        if is_synthetic_result(last, conventions.ACTION_MATCH_PREFIX):
             return templated_reply(messages)
 
         if not isinstance(last, HumanMessage) or opted_out(request):
@@ -114,8 +112,10 @@ class ActionMatchMiddleware(AgentMiddleware):
         if winner is None:
             return await handler(request)
         name = display_action_name(winner.get("name", ""), winner.get("entity_id", ""))
-        return synthetic_trigger_call(ACTION_MATCH_PREFIX, ACTION_MATCH_MODEL,
-                                      winner["entity_id"], {}, name)
+        return synthetic_trigger_call(
+            conventions.ACTION_MATCH_PREFIX, conventions.ACTION_MATCH_MODEL,
+            winner["entity_id"], {}, name,
+        )
 
     async def _match(self, text: str) -> dict | None:
         """The one action *text* plainly names, or None to fall through."""

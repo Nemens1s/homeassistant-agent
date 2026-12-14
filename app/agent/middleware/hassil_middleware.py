@@ -20,16 +20,13 @@ from app.agent.middleware.fast_path_middleware import (
 from app.agent.run_scope import hassil_call_from_running_graph
 from app.telemetry import conventions
 
-HASSIL_PREFIX = conventions.HASSIL_PREFIX
-HASSIL_MODEL = conventions.HASSIL_MODEL
-
 
 class HassilMiddleware(AgentMiddleware):
     async def awrap_model_call(self, request, handler):
         messages = request.messages
         last = messages[-1] if messages else None
 
-        if is_synthetic_result(last, HASSIL_PREFIX):
+        if is_synthetic_result(last, conventions.HASSIL_PREFIX):
             return templated_reply(messages)
 
         if not isinstance(last, HumanMessage):
@@ -37,5 +34,7 @@ class HassilMiddleware(AgentMiddleware):
         call = hassil_call_from_running_graph()
         if call is None:
             return await handler(request)
-        return synthetic_trigger_call(HASSIL_PREFIX, HASSIL_MODEL, call["entity_id"],
-                                      call.get("params") or {}, call.get("name") or "")
+        return synthetic_trigger_call(
+            conventions.HASSIL_PREFIX, conventions.HASSIL_MODEL, call["entity_id"],
+            call.get("params") or {}, call.get("name") or "",
+        )

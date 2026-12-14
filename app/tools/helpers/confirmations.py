@@ -19,11 +19,10 @@ from __future__ import annotations
 import re
 import string
 
+from app.constants import AI_ACTION_ALIAS_PREFIX
 from app.ha.websocket import ws_is_ready
+from app.tools.helpers.entity_ids import ID_LIKE_IN_TEXT
 
-ALIAS_PREFIX = "AI Action:"
-
-_ID_INSIDE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z0-9_]+")
 _HEX_ID = re.compile(r"\b[0-9a-fA-F]{12,}\b")
 _SNAKE_CASE = re.compile(r"^[a-z0-9]+(_[a-z0-9]+)+$")
 _MAX_FREE_TEXT_CHARS = 30
@@ -39,11 +38,11 @@ _FALLBACK = "The action ran."
 
 
 def display_action_name(name: str, entity_id: str = "") -> str:
-    """An action's name as said to the user: the "AI Action:" alias prefix
-    stripped, else a name made from the entity_id's object id."""
+    """An action's name as said to the user: AI_ACTION_ALIAS_PREFIX stripped,
+    else a name made from the entity_id's object id."""
     if name:
-        if name.lower().startswith(ALIAS_PREFIX.lower()):
-            return name[len(ALIAS_PREFIX):].strip()
+        if name.lower().startswith(AI_ACTION_ALIAS_PREFIX.lower()):
+            return name[len(AI_ACTION_ALIAS_PREFIX):].strip()
         return name
     local = entity_id.split(".", 1)[-1]
     for prefix in ("ai_action_", "ai_"):
@@ -71,7 +70,7 @@ def _number_text(value) -> str:
 
 
 def _holds_an_id(text: str) -> bool:
-    return bool(_ID_INSIDE.search(text) or _HEX_ID.search(text))
+    return bool(ID_LIKE_IN_TEXT.search(text) or _HEX_ID.search(text))
 
 
 def humanise_value(value, areas: dict[str, str], field_schema: dict | None = None) -> str:

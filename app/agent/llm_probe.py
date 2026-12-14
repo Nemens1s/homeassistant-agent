@@ -12,12 +12,12 @@ from app.config import Settings
 
 log = logging.getLogger("agent.llm")
 
-_PROBE_TIMEOUT = 3.0
+PROBE_TIMEOUT_S = 3.0
 
 
 async def _get_json(client: httpx.AsyncClient, path: str):
     try:
-        response = await client.get(path, timeout=_PROBE_TIMEOUT)
+        response = await client.get(path, timeout=PROBE_TIMEOUT_S)
     except httpx.HTTPError:
         return None
     if response.status_code != 200:

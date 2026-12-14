@@ -9,7 +9,6 @@ Not a tool module — registers nothing.
 
 from __future__ import annotations
 
-
 def device_name(d: dict) -> str:
     """The name HA shows for a device: user override, else integration name, else id."""
     return d.get("name_by_user") or d.get("name") or d["id"]

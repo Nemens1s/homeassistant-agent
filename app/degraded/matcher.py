@@ -14,12 +14,14 @@ import difflib
 import re
 from dataclasses import dataclass, field
 
+from app.constants import AI_ACTION_ALIAS_PREFIX
+
 FIRE_SCORE = 0.80
 FIRE_MARGIN = 0.15
 SUGGEST_SCORE = 0.50
 MAX_CANDIDATES = 3
 
-_PREFIX = "ai action:"
+_PREFIX = AI_ACTION_ALIAS_PREFIX.lower()
 _FILLER = frozenset({
     "please", "can", "could", "you", "the", "a", "an",
     "turn", "switch", "run", "do", "my", "to",

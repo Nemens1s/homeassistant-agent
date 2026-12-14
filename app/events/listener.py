@@ -11,12 +11,11 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timezone
 
+from app.constants import UNAVAILABLE_STATES
 from app.events.clock import format_clock, parse_clock
 from app.events.runner import Trigger
 
 log = logging.getLogger("agent.events")
-
-_IGNORED_STATES = ("unavailable", "unknown")
 
 
 def build_subscription(entities: list[str]) -> dict:
@@ -61,7 +60,7 @@ class EventListener:
         entity_id = trigger.get("entity_id") or ""
         old = _state_of(trigger.get("from_state"))
         new = _state_of(trigger.get("to_state"))
-        if old in _IGNORED_STATES or new in _IGNORED_STATES:
+        if old in UNAVAILABLE_STATES or new in UNAVAILABLE_STATES:
             return
         if entity_id == self._settings.clock_entity:
             await self._on_clock(new)

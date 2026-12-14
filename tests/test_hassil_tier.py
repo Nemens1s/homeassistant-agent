@@ -8,7 +8,8 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
-from app.agent.middleware.hassil_middleware import HASSIL_MODEL, HASSIL_PREFIX, HassilMiddleware
+from app.agent.middleware.hassil_middleware import HassilMiddleware
+from app.telemetry.conventions import HASSIL_MODEL, HASSIL_PREFIX
 from app.agent.middleware.telemetry_middleware import synthetic_path
 from app.agent.run_scope import HASSIL_CALL_KEY
 from app.config import Settings

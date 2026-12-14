@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 
 from app.constants import WRITE_DOMAINS
 from app.tools.base import Tier, ToolDefinition, ToolResult, bound_rows, entity_domain
+from app.tools.helpers.entity_ids import ENTITY_ID_EXACT
 from app.tools.helpers.lookups import area_names, entity_area_ids
 from app.tools.registry import register
 from app.tools.context import ws_ready
@@ -19,8 +20,6 @@ _STOP_WORDS = frozenset({
 })
 
 _DEFAULT_CAP = 20
-
-_ENTITY_ID = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
 
 
 def _query_words(query: str) -> list[str]:
@@ -103,7 +102,7 @@ async def handler(params: Params, ctx) -> ToolResult:
     states = await ctx.rest.list_states()
 
     matches = []
-    if _ENTITY_ID.match(query):
+    if ENTITY_ID_EXACT.match(query):
         for s in states:
             if s["entity_id"] == query:
                 matches.append(s)
