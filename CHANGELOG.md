@@ -6,6 +6,13 @@ produces: the next patch by default (the bump workflow sets it), or a
 minor/major version set by hand in `pyproject.toml` + `config.yaml`
 (the workflow then leaves it alone).
 
+## 0.5.14
+
+### Changed
+
+- README: says where the add-on stores conversations (`/data`, kept across
+  restarts) instead of pointing at an option the add-on no longer has.
+
 ## 0.5.13
 
 ### Changed
