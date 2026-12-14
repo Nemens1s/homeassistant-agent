@@ -6,6 +6,19 @@ produces: the next patch by default (the bump workflow sets it), or a
 minor/major version set by hand in `pyproject.toml` + `config.yaml`
 (the workflow then leaves it alone).
 
+## 0.5.19
+
+### Changed
+
+- All local databases (audit, notes, language overlay, retention, telemetry)
+  now open SQLite the same way: autocommit, a busy timeout, WAL. A locked
+  database no longer leaves the audit log, overlay or retention table stuck
+  failing every later write. An audit database that cannot be opened now
+  turns the audit log off with a warning instead of stopping startup, and
+  `/api/health` reports it as `audit: false`.
+- A saved note whose "fired" mark could not be written is no longer run,
+  so a locked database cannot make it fire again on the next tick.
+
 ## 0.5.18
 
 ### Changed

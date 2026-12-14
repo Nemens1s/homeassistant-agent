@@ -40,6 +40,7 @@ def test_health_degraded_without_backends():
     assert body["ha"] is False
     assert body["llm"] is False
     assert body["websocket"] is False
+    assert body["audit"] is False
 
 
 def test_prompt_endpoint_returns_code_owned_prompt():

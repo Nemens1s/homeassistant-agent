@@ -2,7 +2,9 @@
 Stdout logging remains the live view; this survives addon restarts so
 "what did the agent do last Tuesday" has an answer. A failing audit write
 is logged and swallowed — the action already happened and the envelope
-must still reach the model. Rows older than `audit_retention_days` are
+must still reach the model. A database that cannot be opened turns the
+audit off with one warning instead of stopping startup, for the same
+reason (ADR 0009). Rows older than `audit_retention_days` are
 deleted daily by app/retention.py."""
 
 from __future__ import annotations
@@ -11,6 +13,8 @@ import asyncio
 import logging
 import sqlite3
 from datetime import datetime, timedelta, timezone
+
+from app.db import connect
 
 log = logging.getLogger("agent.audit")
 
@@ -37,10 +41,14 @@ class AuditSink:
         self._lock = asyncio.Lock()
         if not db_path:
             return
-        self._conn = sqlite3.connect(db_path, check_same_thread=False)
-        self._conn.execute("PRAGMA journal_mode=WAL")
-        self._conn.execute(_SCHEMA)
-        self._conn.commit()
+        try:
+            self._conn = connect(db_path, schema=_SCHEMA)
+        except Exception:
+            log.warning("audit: database unavailable at %s — audit log off", db_path, exc_info=True)
+
+    @property
+    def available(self) -> bool:
+        return self._conn is not None
 
     async def record(self, *, thread_id: str, tool: str, entity_id: str,
                      domain: str, service: str, params_json: str,
@@ -61,7 +69,6 @@ class AuditSink:
             "INSERT INTO actions (ts, thread_id, tool, entity_id, domain, service,"
             " params_json, status, error_code, duration_ms)"
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", row)
-        self._conn.commit()
 
     async def prune(self, days: int, now: datetime) -> int:
         """Delete rows older than `days` (0 keeps all). Shares the write lock
@@ -74,7 +81,6 @@ class AuditSink:
 
     def _delete_before(self, cutoff: str) -> int:
         cur = self._conn.execute("DELETE FROM actions WHERE ts < ?", (cutoff,))
-        self._conn.commit()
         return cur.rowcount
 
     def close(self) -> None:

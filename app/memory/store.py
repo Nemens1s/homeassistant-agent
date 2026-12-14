@@ -22,6 +22,7 @@ import threading
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 
+from app.db import connect
 from app.events.clock import to_key
 
 log = logging.getLogger("agent.memory")
@@ -111,26 +112,18 @@ def _row_to_note(row: tuple) -> Note:
     return Note(*values)
 
 
+_NOTE_BUSY_TIMEOUT_S = 10.0
+
+
 class NoteStore:
     def __init__(self, path: str) -> None:
         self._lock = threading.Lock()
         self._conn: sqlite3.Connection | None = None
-        target = path or ":memory:"
         try:
-            # Autocommit: every statement is its own transaction, so this
-            # connection never sits on a stale read snapshot. The checkpoint
-            # DB is shared with other connections; a write from an old
-            # snapshot fails at once with "database is locked", and in the
-            # implicit-transaction mode that failure left the transaction
-            # open, so every later write failed too.
-            conn = sqlite3.connect(target, check_same_thread=False,
-                                   isolation_level=None, timeout=10.0)
-            if path:
-                conn.execute("PRAGMA journal_mode=WAL")
-            conn.executescript(_SCHEMA)
-            self._conn = conn
+            self._conn = connect(path, schema=_SCHEMA, timeout=_NOTE_BUSY_TIMEOUT_S)
         except Exception:
-            log.warning("memory: note store unavailable at %s — notes disabled", target, exc_info=True)
+            log.warning("memory: note store unavailable at %s — notes disabled",
+                        path or ":memory:", exc_info=True)
 
     @property
     def available(self) -> bool:
@@ -191,13 +184,25 @@ class NoteStore:
         )
         return changed == 1
 
-    def mark_fired(self, note_ids: list[int], now: datetime) -> None:
-        for note_id in note_ids:
-            self._execute(
-                "UPDATE memory_notes SET status = 'fired', fired_at = ? "
-                "WHERE id = ? AND status = 'pending'",
-                (_utc(now), note_id),
-            )
+    def mark_fired(self, note_ids: list[int], now: datetime) -> set[int]:
+        """Mark pending notes fired and return the ids this call marked.
+        A note missing from the result must not run: it was already fired,
+        cancelled, or the write failed and it is still pending (ADR 0006)."""
+        if self._conn is None or not note_ids:
+            return set()
+        placeholders = ", ".join(["?"] * len(note_ids))
+        sql = ("UPDATE memory_notes SET status = 'fired', fired_at = ? "
+               f"WHERE id IN ({placeholders}) AND status = 'pending' RETURNING id")
+        try:
+            with self._lock:
+                rows = self._conn.execute(sql, (_utc(now), *note_ids)).fetchall()
+        except Exception:
+            log.warning("memory: could not mark notes fired", exc_info=True)
+            return set()
+        marked = set()
+        for (note_id,) in rows:
+            marked.add(note_id)
+        return marked
 
     def record_outcome(self, note_id: int, outcome: str, result: str) -> None:
         self._execute(

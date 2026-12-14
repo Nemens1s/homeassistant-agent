@@ -16,6 +16,8 @@ import logging
 import sqlite3
 import threading
 
+from app.db import connect, transaction
+
 log = logging.getLogger("agent.i18n")
 
 _SCHEMA = """
@@ -40,11 +42,7 @@ class LangOverlay:
         self._lock = threading.Lock()
         self._conn: sqlite3.Connection | None = None
         try:
-            conn = sqlite3.connect(path, check_same_thread=False)
-            conn.execute("PRAGMA journal_mode=WAL")
-            conn.execute(_SCHEMA)
-            conn.commit()
-            self._conn = conn
+            self._conn = connect(path, schema=_SCHEMA)
         except Exception:
             log.warning("lang: overlay unavailable at %s — history stays English", path, exc_info=True)
 
@@ -61,7 +59,7 @@ class LangOverlay:
         if self._conn is None:
             return
         try:
-            with self._lock:
+            with self._lock, transaction(self._conn):
                 cur = self._conn.execute(
                     "SELECT COALESCE(MAX(turn_index) + 1, 0) FROM lang_overlay WHERE thread_id = ?",
                     (thread_id,),
@@ -78,7 +76,6 @@ class LangOverlay:
                     "DELETE FROM lang_overlay WHERE thread_id = ? AND turn_index <= ?",
                     (thread_id, turn_index - self._max_rows),
                 )
-                self._conn.commit()
         except Exception:
             log.warning("lang: could not record overlay row", exc_info=True)
 
@@ -113,7 +110,6 @@ class LangOverlay:
         try:
             with self._lock:
                 self._conn.execute("DELETE FROM lang_overlay WHERE thread_id = ?", (thread_id,))
-                self._conn.commit()
         except Exception:
             log.warning("lang: could not delete overlay rows", exc_info=True)
 

@@ -5,8 +5,10 @@ Out-of-order test: a child span (model_calls) is exported BEFORE its parent
 request span, verifying no row is silently dropped due to FK ordering.
 """
 
+import sqlite3
+
 from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor, SpanExportResult
 from opentelemetry.trace import SpanKind
 
 from app.telemetry.store import open_store
@@ -213,3 +215,32 @@ def test_classify_span_maps_to_fast_path_decisions(tmp_path):
         "SELECT backend, entity_id, confidence, threshold, accepted FROM fast_path_decisions"
     ).fetchall()
     assert rows == [("needle", "light.office", 0.95, 0.8, 1)]
+
+
+def test_sqlite_error_aborts_the_whole_batch(tmp_path):
+    conn = open_store(str(tmp_path / "t.sqlite"))
+    exporter = SqliteSpanExporter(conn)
+    tp = TracerProvider()
+    spans = []
+
+    class Collect(SimpleSpanProcessor):
+        def on_end(self, span):
+            spans.append(span)
+
+    tp.add_span_processor(Collect(exporter))
+    tracer = tp.get_tracer("test")
+    with tracer.start_as_current_span(c.SPAN_INVOKE_AGENT) as root:
+        root.set_attribute(c.GOSLING_INPUT_TEXT, "hi")
+        with tracer.start_as_current_span(f"{c.SPAN_CHAT} m"):
+            pass
+    original = exporter._write_model_call
+
+    def locked(span):
+        raise sqlite3.OperationalError("database is locked")
+
+    exporter._write_model_call = locked
+    result = exporter.export(spans)
+    exporter._write_model_call = original
+    assert result == SpanExportResult.FAILURE
+    assert not conn.in_transaction
+    assert conn.execute("SELECT COUNT(*) FROM requests").fetchone()[0] == 0

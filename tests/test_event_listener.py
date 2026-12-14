@@ -241,3 +241,15 @@ async def test_clock_tick_without_due_tasks_is_silent(store, caplog):
     with caplog.at_level(logging.DEBUG, logger="agent.events"):
         await listener.handle_event(_event(CLOCK, "17:58 05-10-2026", "17:59 05-10-2026"))
     assert caplog.records == []
+
+
+async def test_note_not_marked_fired_is_not_run(store):
+    _vacuum_note(store)
+    listener, _, runner = _listener(store)
+
+    def mark_fails(note_ids, now):
+        return set()
+
+    store.mark_fired = mark_fails
+    await listener.handle_event(_event(VACUUM, "docked", "cleaning"))
+    assert runner.runs == []

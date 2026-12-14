@@ -169,3 +169,15 @@ def test_record_outcome(store):
     store.record_outcome(note_id, "done", "Stop Vacuum ✓")
     note = store.list_recent()[0]
     assert (note.outcome, note.result) == ("done", "Stop Vacuum ✓")
+
+
+def test_mark_fired_returns_only_newly_marked_ids():
+    store = NoteStore("")
+    first = store.add_time_note(
+        fire_at_local=NOW, expires_at_local=NOW + timedelta(hours=1),
+        instruction="x", instruction_original=None, kind="once", language="en",
+        now=NOW, source_thread_id=None)
+    assert store.mark_fired([first], NOW) == {first}
+    assert store.mark_fired([first], NOW) == set()
+    store._conn.close()
+    assert store.mark_fired([first], NOW) == set()
