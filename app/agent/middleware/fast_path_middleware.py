@@ -27,7 +27,6 @@ from app.tools.helpers.request_context import names_a_room, room_terms
 
 log = logging.getLogger("fast_path")
 
-FASTPATH_PREFIX = conventions.FASTPATH_PREFIX
 
 _DEFERRAL_CUE = re.compile(
     r"\b(when|once|after|if|remind\w*|later|tomorrow|tonight|next time|as soon as)\b"
@@ -162,7 +161,7 @@ class FastPathMiddleware(AgentMiddleware):
         messages = request.messages
         last = messages[-1] if messages else None
 
-        if is_synthetic_result(last, FASTPATH_PREFIX):
+        if is_synthetic_result(last, conventions.FASTPATH_PREFIX):
             return templated_reply(messages)
 
         if isinstance(last, HumanMessage):
@@ -295,8 +294,9 @@ class FastPathMiddleware(AgentMiddleware):
 
     def _synthetic_call(self, entity_id: str, arguments: dict | None = None,
                         name: str = "") -> AIMessage:
-        return synthetic_trigger_call(FASTPATH_PREFIX, self._backend.name, entity_id,
-                                      arguments, name)
+        return synthetic_trigger_call(
+            conventions.FASTPATH_PREFIX, self._backend.name, entity_id, arguments, name,
+        )
 
 
 _COORDINATION_CUE = re.compile(

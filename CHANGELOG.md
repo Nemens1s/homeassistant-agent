@@ -6,6 +6,14 @@ produces: the next patch by default (the bump workflow sets it), or a
 minor/major version set by hand in `pyproject.toml` + `config.yaml`
 (the workflow then leaves it alone).
 
+## 0.5.17
+
+### Changed
+
+- Internal tidy-up: the "AI Action:" alias prefix, the unavailable/unknown
+  states and the LLM probe timeout are defined in one place, and the
+  entity-id patterns live in one module. No change in behaviour.
+
 ## 0.5.16
 
 ### Changed

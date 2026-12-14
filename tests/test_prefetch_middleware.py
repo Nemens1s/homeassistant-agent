@@ -4,9 +4,8 @@ import httpx
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
+from app.telemetry.conventions import PREFETCH_MODEL, PREFETCH_PREFIX
 from app.agent.middleware.prefetch_middleware import (
-    PREFETCH_MODEL,
-    PREFETCH_PREFIX,
     PreFetchMiddleware,
     decide_prefetch,
 )

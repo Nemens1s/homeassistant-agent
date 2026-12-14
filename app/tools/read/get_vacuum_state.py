@@ -1,6 +1,7 @@
 import httpx
 from pydantic import BaseModel
 
+from app.constants import UNAVAILABLE_STATES
 from app.tools.base import Tier, ToolDefinition, ToolResult
 from app.tools.helpers.probes import find_vacuum, room_sensor_for
 from app.tools.registry import register
@@ -27,7 +28,7 @@ async def handler(params: Params, ctx) -> ToolResult:
         try:
             room = await ctx.rest.get_state(room_sensor_id)
             room_val = room.get("state", "")
-            if room_val and room_val not in ("unknown", "unavailable"):
+            if room_val and room_val not in UNAVAILABLE_STATES:
                 data["current_room"] = room_val
         except httpx.HTTPStatusError:
             pass

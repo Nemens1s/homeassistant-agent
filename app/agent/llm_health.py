@@ -10,10 +10,8 @@ from collections.abc import Awaitable, Callable
 import httpx
 import openai
 
-from app.agent.llm_probe import resolve_llm_settings
+from app.agent.llm_probe import PROBE_TIMEOUT_S, resolve_llm_settings
 from app.config import Settings
-
-_PROBE_TIMEOUT = 3.0
 
 Probe = Callable[[], Awaitable[bool]]
 
@@ -72,7 +70,7 @@ async def _any_ok(
     only 200 does. Connection errors, timeouts and 5xx are always down."""
     for url in urls:
         try:
-            response = await client.get(url, timeout=_PROBE_TIMEOUT, headers=headers)
+            response = await client.get(url, timeout=PROBE_TIMEOUT_S, headers=headers)
         except httpx.HTTPError:
             continue
         if response.status_code == 200:

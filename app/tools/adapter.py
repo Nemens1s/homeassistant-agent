@@ -17,6 +17,7 @@ from langchain_core.tools import StructuredTool
 from pydantic import ValidationError
 
 from app.agent.run_scope import scope_from_config, use_scope
+from app.constants import UNAVAILABLE_STATES
 from app.tools import registry
 from app.tools.base import ToolDefinition, ToolResult, entity_domain
 from app.tools.context import ToolContext
@@ -118,7 +119,7 @@ async def _ai_gate_block(defn, ctx) -> ToolResult | None:
     value = state.get("state")
     if value == "on":
         return None
-    if value in ("unavailable", "unknown", None):
+    if value is None or value in UNAVAILABLE_STATES:
         return ToolResult.error(
             "ai_gate_unavailable",
             f"The AI-actions switch {switch!r} is {value!r}; refusing to act.",

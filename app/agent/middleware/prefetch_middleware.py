@@ -44,15 +44,12 @@ from app.degraded.matcher import is_question
 from app.events.clock import parse_clock
 from app.ha.websocket import ws_is_ready
 from app.telemetry import conventions
+from app.tools.helpers.entity_ids import ENTITY_ID_IN_TEXT
 from app.tools.helpers.request_context import named_area
 from app.tools.helpers.timegrammar import parse_deferred_time
 
 log = logging.getLogger("prefetch")
 
-PREFETCH_PREFIX = conventions.PREFETCH_PREFIX
-PREFETCH_MODEL = conventions.PREFETCH_MODEL
-
-_ENTITY_ID = re.compile(r"\b[a-z_]{2,}\.[a-z0-9_]{2,}\b")
 
 _QUESTION_START = re.compile(
     r"^(what|whats|which|who|whos|where|wheres|how|is|are|was|were|do|does|did|"
@@ -121,7 +118,7 @@ def _masked(text: str) -> str:
     """Lower-cased, with entity_ids replaced: "sensor.outside_temperature"
     must not read as "outside", nor its dot as a sentence break."""
     lowered = (text or "").lower().replace("’", "'")
-    return _ENTITY_ID.sub("entity", lowered).strip()
+    return ENTITY_ID_IN_TEXT.sub("entity", lowered).strip()
 
 
 def _reads_as_question(text: str, masked: str) -> bool:
@@ -135,7 +132,7 @@ def _reads_as_question(text: str, masked: str) -> bool:
 
 def parse(text: str) -> _Parsed:
     masked = _masked(text)
-    candidates = frozenset(_ENTITY_ID.findall((text or "").lower()))
+    candidates = frozenset(ENTITY_ID_IN_TEXT.findall((text or "").lower()))
     eligible = (
         bool(masked)
         and not has_deferral_cue(masked)
@@ -249,8 +246,8 @@ def synthetic_read_call(prefetch: PreFetch) -> AIMessage:
     return AIMessage(
         content="",
         tool_calls=[{"name": prefetch.tool, "args": dict(prefetch.args),
-                     "id": PREFETCH_PREFIX + uuid.uuid4().hex[:_ID_HEX_CHARS]}],
-        response_metadata={"model_name": PREFETCH_MODEL, "fast_path": True},
+                     "id": conventions.PREFETCH_PREFIX + uuid.uuid4().hex[:_ID_HEX_CHARS]}],
+        response_metadata={"model_name": conventions.PREFETCH_MODEL, "fast_path": True},
     )
 
 

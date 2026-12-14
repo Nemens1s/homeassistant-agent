@@ -6,11 +6,10 @@ import pytest
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from app.agent.middleware.action_match_middleware import (
-    ACTION_MATCH_MODEL,
-    ACTION_MATCH_PREFIX,
     ActionMatchMiddleware,
     ActionRowsProvider,
 )
+from app.telemetry.conventions import ACTION_MATCH_MODEL, ACTION_MATCH_PREFIX
 from app.agent.middleware.telemetry_middleware import synthetic_path
 from app.needle.menu import Menu, MenuItem, MenuProvider
 

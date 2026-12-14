@@ -16,3 +16,7 @@ SAY_MARKER = "SAY:"
 INTENT_MARKER = "INTENT:"
 
 WRITE_DOMAINS: tuple[str, ...] = ("automation", "script")
+
+AI_ACTION_ALIAS_PREFIX = "AI Action:"
+
+UNAVAILABLE_STATES: tuple[str, ...] = ("unavailable", "unknown")
