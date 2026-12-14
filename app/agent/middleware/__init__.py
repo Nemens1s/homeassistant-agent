@@ -3,11 +3,9 @@ from __future__ import annotations
 from langchain.agents.middleware import AgentMiddleware
 
 from app.agent.middleware.context_window_middleware import ContextWindowMiddleware
-from app.agent.middleware.current_time_middleware import CurrentTimeMiddleware
 from app.agent.middleware.history_cap_middleware import HistoryCapMiddleware
 from app.agent.middleware.loop_guard_reset_middleware import LoopGuardResetMiddleware
-from app.agent.middleware.reply_style_middleware import ReplyStyleMiddleware
-from app.agent.middleware.request_context_middleware import RequestContextMiddleware
+from app.agent.middleware.per_call_lines_middleware import PerCallLinesMiddleware
 from app.agent.middleware.tool_subset_middleware import ToolSubsetMiddleware
 from app.agent.middleware.action_match_middleware import ActionMatchMiddleware
 from app.agent.middleware.fast_path_middleware import ActionReplyMiddleware, FastPathMiddleware
@@ -68,7 +66,5 @@ def build_middleware(
         middleware.append(PreFetchMiddleware(rest, ws, clock_entity=clock_entity))
     if settings.watched_entities and rest is not None:
         middleware.append(WatchedEntitiesMiddleware(rest, settings.watched_entities))
-    middleware.append(RequestContextMiddleware())
-    middleware.append(ReplyStyleMiddleware())
-    middleware.append(CurrentTimeMiddleware())
+    middleware.append(PerCallLinesMiddleware())
     return middleware

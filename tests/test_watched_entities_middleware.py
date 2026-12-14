@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from langchain_core.messages import AIMessage, HumanMessage
 
@@ -21,6 +21,9 @@ class FakeRest:
 class Req:
     messages: list
     tools: list = field(default_factory=list)
+
+    def override(self, **overrides):
+        return replace(self, **overrides)
 
 
 async def _run(mw, req):

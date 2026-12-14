@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import time
-from dataclasses import replace
 
 from langchain.agents.middleware import AgentMiddleware
 
@@ -66,11 +65,7 @@ class WatchedEntitiesMiddleware(AgentMiddleware):
         messages = list(request.messages)
         original = messages[index]
         messages[index] = original.model_copy(update={"content": original.content + "\n\n" + block})
-        try:
-            prepared = replace(request, messages=messages)
-        except TypeError:  # pragma: no cover
-            prepared = request.override(messages=messages)
-        return await handler(prepared)
+        return await handler(request.override(messages=messages))
 
     def wrap_model_call(self, request, handler):
         return handler(request)

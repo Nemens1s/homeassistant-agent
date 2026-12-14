@@ -29,7 +29,7 @@ import time
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import yaml
 from dotenv import dotenv_values
@@ -43,14 +43,12 @@ from app.agent.middleware import (
     ActionMatchMiddleware,
     ActionReplyMiddleware,
     ContextWindowMiddleware,
-    CurrentTimeMiddleware,
     FastPathMiddleware,
     HassilMiddleware,
     HistoryCapMiddleware,
     LoopGuardResetMiddleware,
+    PerCallLinesMiddleware,
     PreFetchMiddleware,
-    ReplyStyleMiddleware,
-    RequestContextMiddleware,
     ToolSubsetMiddleware,
     WatchedEntitiesMiddleware,
 )
@@ -85,7 +83,7 @@ pre-fetch sees."""
 
 PASS_THROUGH_LAYERS = (ContextWindowMiddleware, LoopGuardResetMiddleware, HistoryCapMiddleware,
                        TelemetryMiddleware, ActionReplyMiddleware, WatchedEntitiesMiddleware,
-                       RequestContextMiddleware, ReplyStyleMiddleware, CurrentTimeMiddleware)
+                       PerCallLinesMiddleware)
 """Layers that only shape the prompt or act after a tool result; they never
 answer a first step on their own."""
 
@@ -93,12 +91,15 @@ answer a first step on their own."""
 @dataclass
 class FirstStepRequest:
     """The fields of langchain's ModelRequest the first-step layers read;
-    a dataclass, so ToolSubset's dataclasses.replace works on it."""
+    ``override`` mirrors ModelRequest's, which ToolSubset calls."""
 
     messages: list
     tools: list
     runtime: object = None
     state: dict = field(default_factory=dict)
+
+    def override(self, **overrides):
+        return replace(self, **overrides)
 
 
 class LlmBuilt(AssertionError):

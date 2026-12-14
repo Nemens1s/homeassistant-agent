@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from dataclasses import replace
-
 from langchain.agents.middleware import AgentMiddleware
 
 from app.agent.tool_router import select_tools
@@ -38,10 +36,7 @@ class ToolSubsetMiddleware(AgentMiddleware):
         tools = select_tools(list(request.tools), text)
         if not tools or len(tools) == len(request.tools):
             return request
-        try:
-            return replace(request, tools=tools)
-        except TypeError:  # pragma: no cover
-            return request.override(tools=tools)
+        return request.override(tools=tools)
 
     def wrap_model_call(self, request, handler):
         return handler(self._prepare(request))

@@ -307,7 +307,7 @@ Each tool skipped by a probe is logged once at startup as
 
 ## Streaming & persistence
 
-The chat UI streams over Server-Sent Events from `POST /api/chat/stream`. Set `checkpoint_db_path` to persist conversations across App restarts; leave it empty for the in-memory default.
+The chat UI streams over Server-Sent Events from `POST /api/chat/stream`. In the add-on, conversations are stored in `/data/checkpoints.sqlite` and survive restarts. Outside the add-on, set `checkpoint_db_path` to persist them; left empty, they are kept in memory only.
 
 ## Standalone (non-App) deployment
 
