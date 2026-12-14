@@ -82,7 +82,7 @@ async def _start(app: FastAPI, cfg: Settings, stack: AsyncExitStack) -> None:
     """Every startup step in order; teardown is the stack unwinding."""
     telemetry, clients, lang, notes = await _start_core(app, cfg, stack)
     run_cfg = await resolve_llm_settings(cfg)
-    tools = await startup.build_tools(run_cfg, clients, notes=notes, language=lang.adapter)
+    tools = await startup.build_tools(run_cfg, clients, stack, notes=notes, language=lang.adapter)
     app.state.ctx = tools.ctx
     app.state.enabled_tools = tools.enabled
     health = startup.start_health(cfg, run_cfg, tools.fast_path, lang.adapter, stack)

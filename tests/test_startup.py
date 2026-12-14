@@ -1,4 +1,5 @@
-from contextlib import asynccontextmanager
+import asyncio
+from contextlib import AsyncExitStack, asynccontextmanager
 from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
@@ -42,7 +43,7 @@ def _install_fake_steps(monkeypatch, log):
         _record(stack, log, "telemetry")
         return SimpleNamespace(provider=None, snapshot_conn=None)
 
-    async def start_ha_clients(cfg, stack, ws_optional=False):
+    async def start_ha_clients(cfg, stack, ws_optional=False, ws_required=False):
         _record(stack, log, "ha_clients")
         return SimpleNamespace(rest=object(), ws=None, audit=object())
 
@@ -54,7 +55,7 @@ def _install_fake_steps(monkeypatch, log):
         _record(stack, log, "notes")
         return None
 
-    async def build_tools(run_cfg, clients, notes=None, language=None):
+    async def build_tools(run_cfg, clients, stack, notes=None, language=None):
         log.append("enter tools")
         return SimpleNamespace(ctx=SimpleNamespace(action_menu=None), enabled=[], fast_path=None)
 
@@ -131,3 +132,34 @@ def test_lifespan_tears_down_in_reverse_setup_order(monkeypatch):
         "exit ha_clients",
         "exit telemetry",
     ]
+
+
+class FakeBackend:
+    def __init__(self):
+        self.closed = False
+
+    async def aclose(self):
+        self.closed = True
+
+
+def test_build_tools_closes_the_fast_path_backend_on_teardown(monkeypatch):
+    backend = FakeBackend()
+
+    async def resolve_enabled(ctx):
+        return []
+
+    monkeypatch.setattr(startup.registry, "load_all", lambda: None)
+    monkeypatch.setattr(startup.registry, "resolve_enabled", resolve_enabled)
+    monkeypatch.setattr(startup, "every_action_menu", lambda rest, ws, notify: None)
+    monkeypatch.setattr(startup, "build_fast_path_backend",
+                        lambda cfg, rest, ctx: (backend, object()))
+    clients = startup.HaClients(rest=object(), ws=None, audit=object())
+
+    async def run():
+        async with AsyncExitStack() as stack:
+            tools = await startup.build_tools(_settings(), clients, stack)
+            assert tools.fast_path[0] is backend
+            assert not backend.closed
+        assert backend.closed
+
+    asyncio.run(run())

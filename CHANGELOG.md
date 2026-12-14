@@ -6,6 +6,21 @@ produces: the next patch by default (the bump workflow sets it), or a
 minor/major version set by hand in `pyproject.toml` + `config.yaml`
 (the workflow then leaves it alone).
 
+## 0.5.20
+
+### Changed
+
+- Internal: the eval and end-to-end harnesses now connect to Home Assistant
+  and build their tools through the same startup steps as the add-on, so they
+  keep matching production when that wiring changes. Evals now see the same
+  shared action menu as the add-on, so scores from before and after this
+  change are not strictly comparable.
+
+### Fixed
+
+- The Needle fast path's HTTP client is now closed when the add-on or the
+  CLI shuts down.
+
 ## 0.5.19
 
 ### Changed
