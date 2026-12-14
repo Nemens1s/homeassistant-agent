@@ -12,6 +12,7 @@ import asyncio
 import json
 import sys
 import time
+from contextlib import AsyncExitStack
 from datetime import datetime
 from pathlib import Path
 
@@ -19,6 +20,7 @@ import yaml
 from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.utils.json import parse_partial_json
 
+from app import startup
 from app.agent.factory import build_agent, build_system_prompt, tool_names
 from app.agent.middleware.per_call_lines_middleware import (
     append_to_latest_user_turn,
@@ -30,13 +32,8 @@ from app.agent.middleware.watched_entities import WatchedEntitiesContext
 from app.agent.llm import build_llm
 from app.agent.tool_router import select_tools
 from app.config import load_settings
-from app.constants import WRITE_DOMAINS
-from app.ha.rest import RestClient
-from app.ha.websocket import WebSocketClient
-from app.memory.store import NoteStore
 from app.tools import registry
 from app.tools.adapter import build_tools
-from app.tools.context import ToolContext
 
 CASES_FILE = Path(__file__).parent / "cases.yaml"
 
@@ -191,31 +188,25 @@ def _write_to_file(output: dict) -> None:
     filename = title.replace(":", "-").replace(" ", "_").replace("/", "-") + ".json"
     (out_dir / filename).write_text(json.dumps(output, indent=2))
 
-async def _open_context(settings) -> ToolContext:
-    """Build the same ToolContext production builds (app/startup.py), so the
-    availability probes and the agent run see real HA. The note store is
-    in-memory: notes the evals create are thrown away at exit and can never
-    reach the add-on's listener."""
-    write_domains = WRITE_DOMAINS if settings.allow_actions else ()
-    rest = RestClient(settings.ha_base_url, settings.ha_token, allowed_write_domains=write_domains)
-    ws: WebSocketClient | None = None
-    try:
-        _ws = WebSocketClient(settings.ws_url, settings.ha_token)
-        await _ws.start(connect_timeout=settings.ws_connect_timeout)
-        ws = _ws
-    except Exception:
-        print("warning: websocket unavailable; ws-backed tools will report ws_unavailable")
-    note_store = NoteStore("")
-    notes = note_store if note_store.available else None
-    return ToolContext(settings=settings, rest=rest, ws=ws, notes=notes)
+def _eval_settings(settings):
+    """Production settings with the evals' deliberate differences: nothing is
+    audited, the fast path is never built (evals grade the model only) and
+    the note store is in-memory, so notes the evals create are thrown away at
+    exit and can never reach the add-on's listener."""
+    return settings.model_copy(update={
+        "audit_db_path": "",
+        "fast_path_enabled": False,
+        "checkpoint_db_path": "",
+    })
 
 
-async def _close_context(ctx: ToolContext) -> None:
-    await ctx.rest.aclose()
-    if ctx.ws:
-        await ctx.ws.stop()
-    if ctx.notes:
-        ctx.notes.close()
+async def _open_tools(settings, stack: AsyncExitStack) -> startup.Tools:
+    """The ToolContext production builds, through the same startup steps, so
+    the availability probes and the agent run see real HA. The websocket is
+    optional: without it ws-backed tools report ws_unavailable."""
+    clients = await startup.start_ha_clients(settings, stack, ws_optional=True)
+    notes = startup.start_note_store(settings, stack)
+    return await startup.build_tools(settings, clients, stack, notes=notes)
 
 
 def _tool_errors(trace: list[dict]) -> list[str]:
@@ -235,7 +226,7 @@ def _tool_errors(trace: list[dict]) -> list[str]:
     return codes
 
 
-async def _agent_trace(settings, ctx: ToolContext, enabled, prompt: str) -> list[dict]:
+async def _agent_trace(settings, ctx, enabled, prompt: str) -> list[dict]:
     """Run the full agent against real HA and capture every turn as a list of dicts.
     Pre-fetch and the action matcher are opted out (`fast_path: False`); the
     fast path is not built and no HassIL call is put in the config, so every
@@ -358,18 +349,15 @@ async def main() -> int:
     save_results = args.save_results or verbose
 
     registry._reset_for_tests()
-    registry.load_all()
-    ctx = await _open_context(settings)
-    try:
-        return await _run_cases(settings, ctx, max_tier, verbose, save_results,
-                                args.case_delay, sampling_overrides)
-    finally:
-        await _close_context(ctx)
+    settings = _eval_settings(settings)
+    async with AsyncExitStack() as stack:
+        built = await _open_tools(settings, stack)
+        return await _run_cases(settings, built.ctx, built.enabled, max_tier, verbose,
+                                save_results, args.case_delay, sampling_overrides)
 
 
-async def _run_cases(settings, ctx, max_tier, verbose, save_results,
+async def _run_cases(settings, ctx, enabled, max_tier, verbose, save_results,
                      case_delay, sampling_overrides) -> int:
-    enabled = await registry.resolve_enabled(ctx)
     tools = build_tools(ctx, max_tier=max_tier, enabled=enabled)
     llm = build_llm(settings)
     system = SystemMessage(build_system_prompt(settings, ctx.skills_dir, tool_names(tools)))

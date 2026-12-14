@@ -26,7 +26,7 @@ import json
 import os
 import sys
 import time
-from contextlib import contextmanager
+from contextlib import AsyncExitStack, contextmanager
 from datetime import datetime
 from pathlib import Path
 from dataclasses import dataclass, field, replace
@@ -37,6 +37,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.runnables.config import var_child_runnable_config
 from opentelemetry import trace
 
+from app import startup
 from app.agent.factory import _action_rows_provider, tool_names
 from app.agent.middleware import build_middleware
 from app.agent.middleware import (
@@ -58,17 +59,10 @@ from app.api.chat import ChatRequest, ChatTurn, RequestContext
 from app.config import load_settings
 from app.degraded.router import DEFERRAL_REPLY, CommandRouter
 from app.ha.rest import RestClient
-from app.ha.websocket import WebSocketClient
 from app.health import DOWN, ServiceHealth
-from app.i18n import build_language_adapter
 from app.intents import build_hassil_matcher
 from app.i18n.refresh import refresh_glossary_once
-from app.memory.store import NoteStore
-from app.needle.factory import build_fast_path_backend
-from app.needle.menu import every_action_menu
-from app.tools import registry
 from app.tools.adapter import LoopGuard, build_tools
-from app.tools.context import ToolContext
 
 CASES_FILE = Path(__file__).parent / "cases.yaml"
 LOCAL_CASES_FILE = Path(__file__).parent / "cases.local.yaml"
@@ -360,6 +354,9 @@ def _dotenv(key: str) -> str:
 
 
 def _run_settings(args):
+    """The settings a full turn runs with: every no-LLM tier on, and nothing
+    written to the add-on's audit log or checkpoint database (notes and the
+    language overlay stay in memory)."""
     settings = load_settings()
     needle_url = args.needle_url or settings.fast_path_url or _dotenv("NEEDLE_REMOTE_URL")
     update = {
@@ -368,6 +365,8 @@ def _run_settings(args):
         "fast_path_enabled": bool(needle_url),
         "fast_path_url": needle_url,
         "language_layer_enabled": not args.no_language_layer,
+        "audit_db_path": "",
+        "checkpoint_db_path": "",
     }
     if args.lang_mt_url:
         update["lang_mt_url"] = args.lang_mt_url
@@ -437,45 +436,40 @@ async def main() -> int:
 
 
 async def _run(settings, args) -> int:
-    real_rest = RestClient(settings.ha_base_url, settings.ha_token,
-                           allowed_write_domains=())
-    rest = RecordingRest(real_rest, settings.ai_actions_switch)
-    ws = WebSocketClient(settings.ws_url, settings.ha_token)
-    note_store = NoteStore("")
-    language = build_language_adapter(settings)
-    fast_path = None
-    try:
+    """Wire HA through the production startup steps. The websocket is
+    required, and the real REST client gets no write domains: writes go to
+    RecordingRest. No LLM is ever built."""
+    async with AsyncExitStack() as stack:
+        client_cfg = settings.model_copy(update={"allow_actions": False})
         try:
-            await ws.start(connect_timeout=settings.ws_connect_timeout)
+            clients = await startup.start_ha_clients(client_cfg, stack, ws_required=True)
         except Exception as exc:
             raise SystemExit(f"cannot reach Home Assistant's websocket at {settings.ws_url}: {exc}")
-        ctx = ToolContext(settings=settings, rest=rest, ws=ws, notes=note_store, lang=language)
-        ctx.action_menu = every_action_menu(rest, ws, settings.notify_action)
-        registry.load_all()
-        enabled = await registry.resolve_enabled(ctx)
-        fast_path = build_fast_path_backend(settings, rest, ctx)
+        rest = RecordingRest(clients.rest, settings.ai_actions_switch)
+        clients = replace(clients, rest=rest)
+        notes = startup.start_note_store(settings, stack)
+        language = startup.start_language_layer(settings, stack).adapter
+        tools = await startup.build_tools(settings, clients, stack, notes=notes, language=language)
+        if settings.fast_path_enabled and tools.fast_path is None:
+            raise SystemExit(f"Needle fast path failed to build for {settings.fast_path_url}")
+        ctx = tools.ctx
+        ws = clients.ws
         spy = None
         router_fast_path = None
-        if fast_path is not None:
-            spy = NeedleSpy(fast_path[0])
-            router_fast_path = (spy, fast_path[1])
+        if tools.fast_path is not None:
+            spy = NeedleSpy(tools.fast_path[0])
+            router_fast_path = (spy, tools.fast_path[1])
         hassil = build_hassil_matcher(settings)
         glossary = await refresh_glossary_once(language, ws, rest, settings.languages,
                                                hassil=hassil, action_menu=ctx.action_menu)
         if glossary is None:
             raise SystemExit("could not read the HA registries; HassIL has no names to match")
-        harness = Harness(settings, ctx, rest, enabled, hassil, language, router_fast_path, spy)
+        harness = Harness(settings, ctx, rest, tools.enabled, hassil, language,
+                          router_fast_path, spy)
         if args.menu:
             await _print_menu(harness)
             return 0
         return await _run_cases(harness, settings, args)
-    finally:
-        if fast_path is not None:
-            await fast_path[0].aclose()
-        await real_rest.aclose()
-        await language.aclose()
-        await ws.stop()
-        note_store.close()
 
 
 async def _run_cases(harness: Harness, settings, args) -> int:

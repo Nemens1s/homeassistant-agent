@@ -264,7 +264,7 @@ async def main(save_conversations: bool = False) -> None:
         telemetry = startup.start_telemetry(settings, stack, snapshots=False)
         clients = await startup.start_ha_clients(settings, stack, ws_optional=True)
         settings = await resolve_llm_settings(settings)
-        tools = await startup.build_tools(settings, clients)
+        tools = await startup.build_tools(settings, clients, stack)
         checkpointer = await stack.enter_async_context(open_checkpointer(settings))
         agent = startup.make_agent(settings, tools, checkpointer, telemetry)
         config = {

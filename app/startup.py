@@ -1,5 +1,7 @@
-"""Named startup steps shared by the add-on (`app.main`) and the CLI
-(`app.cli`). Each step builds one concern and registers its own cleanup on
+"""Named startup steps shared by the add-on (`app.main`), the CLI
+(`app.cli`) and the eval and e2e harnesses (`tests/evals/run.py`,
+`tests/e2e/run.py`, which pytest does not collect: run them after changing a
+step). Each step builds one concern and registers its own cleanup on
 the caller's `AsyncExitStack`, so teardown runs in reverse setup order and
 both entry points wire the same objects the same way."""
 
@@ -104,10 +106,11 @@ async def _close_quietly(close: Callable[[], Any]) -> None:
 
 
 async def start_ha_clients(cfg: Settings, stack: AsyncExitStack,
-                           ws_optional: bool = False) -> HaClients:
+                           ws_optional: bool = False,
+                           ws_required: bool = False) -> HaClients:
     """REST (write domains only when `allow_actions`), audit sink and the
-    websocket. A websocket that cannot connect retries in the background, or
-    is dropped (None) when *ws_optional*."""
+    websocket. A websocket that cannot connect retries in the background, is
+    dropped (None) when *ws_optional*, or raises when *ws_required*."""
     write_domains = WRITE_DOMAINS if cfg.allow_actions else ()
     rest = RestClient(cfg.ha_base_url, cfg.ha_token,
                       allowed_write_domains=write_domains)
@@ -119,6 +122,8 @@ async def start_ha_clients(cfg: Settings, stack: AsyncExitStack,
     try:
         await ws.start(connect_timeout=cfg.ws_connect_timeout)
     except Exception as exc:
+        if ws_required:
+            raise
         if ws_optional:
             log.warning("websocket unavailable (%s) — area/automation tools degraded", exc)
             ws = None
@@ -167,10 +172,11 @@ def start_telemetry(cfg: Settings, stack: AsyncExitStack,
     return Telemetry(provider=provider, snapshot_conn=snapshot_conn)
 
 
-async def build_tools(run_cfg: Settings, clients: HaClients, notes=None,
-                      language=None) -> Tools:
+async def build_tools(run_cfg: Settings, clients: HaClients, stack: AsyncExitStack,
+                      notes=None, language=None) -> Tools:
     """ToolContext, the enabled tool set and the fast path (None when it is
-    off or fails to build; the agent runs alone)."""
+    off or fails to build; the agent runs alone). The fast path's backend is
+    closed on teardown."""
     ctx = ToolContext(settings=run_cfg, rest=clients.rest, ws=clients.ws,
                       audit=clients.audit, notes=notes)
     if language is not None:
@@ -183,6 +189,8 @@ async def build_tools(run_cfg: Settings, clients: HaClients, notes=None,
         fast_path = build_fast_path_backend(run_cfg, clients.rest, ctx)
     except Exception:
         log.exception("fast path failed to build; running agent-only")
+    if fast_path is not None:
+        stack.push_async_callback(_close_quietly, fast_path[0].aclose)
     return Tools(ctx=ctx, enabled=enabled, fast_path=fast_path)
 
 
