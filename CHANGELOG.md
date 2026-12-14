@@ -6,6 +6,13 @@ produces: the next patch by default (the bump workflow sets it), or a
 minor/major version set by hand in `pyproject.toml` + `config.yaml`
 (the workflow then leaves it alone).
 
+## 0.5.13
+
+### Changed
+
+- Contributor guide (`CLAUDE.md`) shortened: each module now has a short
+  summary that links to its decision record or design spec.
+
 ## 0.5.12
 
 ### Changed
