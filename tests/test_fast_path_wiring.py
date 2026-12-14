@@ -1,11 +1,11 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import partial
 
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage
 
 from app.agent.middleware import build_middleware
-from app.agent.middleware.current_time_middleware import CurrentTimeMiddleware
+from app.agent.middleware.per_call_lines_middleware import PerCallLinesMiddleware
 from app.agent.middleware.fast_path_middleware import FastPathMiddleware
 from app.agent.middleware.watched_entities_middleware import WatchedEntitiesMiddleware
 from app.fast_path.backend import Decision, FakeBackend
@@ -26,11 +26,9 @@ def test_fastpath_added_when_provided_and_tier2():
     s = Settings(_env_file=None, allow_actions=True, enable_tool_subsetting=False)
     mws = build_middleware(s, LoopGuard(), "p", 1024, fast_path=(FakeBackend(), _Menu()))
     assert "FastPathMiddleware" in _types(mws)
-    assert isinstance(mws[-5], FastPathMiddleware)
-    assert type(mws[-4]).__name__ == "PreFetchMiddleware"
-    assert type(mws[-3]).__name__ == "RequestContextMiddleware"
-    assert type(mws[-2]).__name__ == "ReplyStyleMiddleware"
-    assert isinstance(mws[-1], CurrentTimeMiddleware)
+    assert isinstance(mws[-3], FastPathMiddleware)
+    assert type(mws[-2]).__name__ == "PreFetchMiddleware"
+    assert isinstance(mws[-1], PerCallLinesMiddleware)
     assert "ActionReplyMiddleware" not in _types(mws)
 
 
@@ -97,6 +95,9 @@ class _Req:
     tools: list = field(default_factory=list)
     runtime: object = None
 
+    def override(self, **overrides):
+        return replace(self, **overrides)
+
 
 @pytest.mark.asyncio
 async def test_fastpath_classifies_raw_text_without_watched_entities_block():
@@ -107,7 +108,7 @@ async def test_fastpath_classifies_raw_text_without_watched_entities_block():
                            rest=_Rest())
     chain = []
     for m in mws:
-        if isinstance(m, (FastPathMiddleware, WatchedEntitiesMiddleware, CurrentTimeMiddleware)):
+        if isinstance(m, (FastPathMiddleware, WatchedEntitiesMiddleware, PerCallLinesMiddleware)):
             chain.append(m)
     assert len(chain) == 3
 

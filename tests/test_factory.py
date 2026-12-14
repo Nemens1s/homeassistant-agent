@@ -1,10 +1,8 @@
-from datetime import datetime
 from pathlib import Path
 
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from app.agent.middleware.context_window_middleware import ContextWindowMiddleware, trim_history
-from app.agent.middleware.current_time_middleware import CurrentTimeMiddleware, with_current_time
 from app.agent.factory import build_agent, build_system_prompt, history_budget
 from app.agent.middleware.loop_guard_reset_middleware import LoopGuardResetMiddleware
 from app.agent.middleware.tool_subset_middleware import ToolSubsetMiddleware, latest_human_text
@@ -75,40 +73,6 @@ def test_context_window_system_prompt_is_static():
     middleware.wrap_model_call(_model_request([], [HumanMessage("hi")]), handler)
     middleware.wrap_model_call(_model_request([], [HumanMessage("hi")]), handler)
     assert seen == ["Base.", "Base."]
-
-
-def test_current_time_goes_on_latest_human_only():
-    old = HumanMessage("earlier")
-    latest = HumanMessage("what time is it?")
-    out = with_current_time([old, AIMessage("hi"), latest, AIMessage("", tool_calls=[])])
-    assert out[0].content == "earlier"
-    assert out[2].content.startswith("what time is it?\n\nCurrent time: ")
-    assert f"Current time: {datetime.now().year}-" in out[2].content
-    assert latest.content == "what time is it?"
-
-
-def test_current_time_is_minute_precision():
-    out = with_current_time([HumanMessage("hi")])
-    stamp = out[0].content.split("Current time: ")[1].split(" ")[0]
-    assert stamp.count(":") == 2
-
-
-def test_current_time_multimodal_adds_text_part():
-    out = with_current_time([HumanMessage([{"type": "text", "text": "look"}])])
-    assert out[0].content[-1]["text"].startswith("Current time: ")
-
-
-def test_current_time_without_human_falls_back_to_system():
-    seen = {}
-
-    def handler(req):
-        seen["req"] = req
-        return AIMessage("ok")
-
-    req = _model_request([], [AIMessage("only ai")], system_message=SystemMessage("Base."))
-    CurrentTimeMiddleware().wrap_model_call(req, handler)
-    assert seen["req"].system_message.content.startswith("Base.\n\nCurrent time: ")
-    assert seen["req"].messages[0].content == "only ai"
 
 
 def test_trim_history_keeps_recent_and_starts_on_human():
@@ -216,11 +180,11 @@ def test_latest_human_text_empty_when_no_human():
     assert latest_human_text([AIMessage("only ai")]) == ""
 
 
-def _model_request(tools, messages, system_message=None):
+def _model_request(tools, messages):
     from langchain.agents.middleware import ModelRequest
 
     return ModelRequest(
-        model=object(), messages=messages, system_message=system_message, tool_choice=None,
+        model=object(), messages=messages, system_message=None, tool_choice=None,
         tools=tools, response_format=None, state={}, runtime=None,
     )
 
@@ -359,16 +323,13 @@ def test_save_note_descriptions_explain_they_run_later():
     reg._reset_for_tests()
 
 
-def test_request_context_is_just_before_current_time():
+def test_per_call_lines_are_innermost():
     from app.agent.factory import build_middleware
     from app.tools.adapter import LoopGuard
 
     s = Settings(_env_file=None, enable_tool_subsetting=False, watched_entities=["vacuum.x"])
     names = [type(m).__name__ for m in build_middleware(s, LoopGuard(), "prompt", 1024, rest=object())]
-    assert names[-4:] == [
-        "WatchedEntitiesMiddleware", "RequestContextMiddleware", "ReplyStyleMiddleware",
-        "CurrentTimeMiddleware",
-    ]
+    assert names[-2:] == ["WatchedEntitiesMiddleware", "PerCallLinesMiddleware"]
 
 
 _FIXTURES = Path(__file__).parent / "fixtures"

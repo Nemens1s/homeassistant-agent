@@ -6,6 +6,16 @@ produces: the next patch by default (the bump workflow sets it), or a
 minor/major version set by hand in `pyproject.toml` + `config.yaml`
 (the workflow then leaves it alone).
 
+## 0.5.14
+
+### Changed
+
+- The request context, spoken reply style and current time are now added to
+  each model call by one step instead of three, so the latest message is
+  copied once for all three instead of three times. The prompt the model sees is unchanged.
+- A little more room is kept free for those lines, so a long room or
+  person name no longer pushes a full history past the context window.
+
 ## 0.5.13
 
 ### Changed

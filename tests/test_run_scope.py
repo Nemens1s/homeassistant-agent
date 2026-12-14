@@ -6,6 +6,7 @@ from pydantic import BaseModel
 
 from app.agent import factory as factory_mod
 from app.agent.run_scope import (
+    CHANNEL_KEY,
     LANGUAGE_KEY,
     SUPPRESS_NOTIFY_KEY,
     RunScope,
@@ -125,3 +126,17 @@ def test_half_an_area_is_dropped():
 
 def test_scope_from_running_graph_outside_a_run_is_default():
     assert scope_from_running_graph() == RunScope()
+
+
+def test_channel_round_trips_through_config():
+    configurable = scope_configurable("en", channel="assist")
+    assert configurable[CHANNEL_KEY] == "assist"
+    assert scope_from_config({"configurable": configurable}).channel == "assist"
+    assert CHANNEL_KEY not in scope_configurable("en")
+    assert scope_from_config({"configurable": scope_configurable("en")}).channel is None
+
+
+def test_channel_is_normalized():
+    configurable = {CHANNEL_KEY: " Assist "}
+    assert scope_from_config({"configurable": configurable}).channel == "assist"
+    assert scope_from_config({"configurable": {CHANNEL_KEY: "  "}}).channel is None

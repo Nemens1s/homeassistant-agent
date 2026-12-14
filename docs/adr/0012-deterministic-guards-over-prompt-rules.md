@@ -1,7 +1,7 @@
 # ADR 0012 — Deterministic guards over prompt rules
 
 - Status: accepted · Recorded: 2026-12-12
-- Code: `app/api/spoken.py`, `app/agent/middleware/reply_style_middleware.py`, `app/tools/adapter.py`, `app/ha/rest.py`
+- Code: `app/api/spoken.py`, `app/agent/middleware/per_call_lines_middleware.py`, `app/tools/adapter.py`, `app/ha/rest.py`
 
 ## Context
 The agent runs on small local models (4B to 9B). They follow style and format instructions most of the time, not every time. A rule kept only in the prompt fails silently. For example, a voice reply asked for "no markdown" still comes back with `**`, and TTS reads it aloud. Task 11 (PR #55) first shipped the prompt line alone.

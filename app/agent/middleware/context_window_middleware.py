@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import replace
 
 from langchain.agents.middleware import AgentMiddleware
 from langchain_core.messages import AIMessage, SystemMessage, trim_messages
@@ -66,7 +65,7 @@ def trim_history(messages: list, max_tokens: int) -> list:
 class ContextWindowMiddleware(AgentMiddleware):
     """Non-destructive per-call trimming (the checkpointed history is left
     intact). The system prompt is static so llama.cpp can reuse its cached
-    prefix; the current time is added at the end by CurrentTimeMiddleware."""
+    prefix; the current time is added at the end by PerCallLinesMiddleware."""
 
     def __init__(self, base_prompt: str, max_tokens: int):
         super().__init__()
@@ -76,10 +75,7 @@ class ContextWindowMiddleware(AgentMiddleware):
     def _prepare(self, request):
         messages = _drop_reasoning(trim_history(list(request.messages), self._max_tokens))
         system = SystemMessage(self._base_prompt)
-        try:
-            return replace(request, messages=messages, system_message=system)
-        except TypeError:  # pragma: no cover
-            return request.override(messages=messages, system_message=system)
+        return request.override(messages=messages, system_message=system)
 
     def wrap_model_call(self, request, handler):
         return handler(self._prepare(request))

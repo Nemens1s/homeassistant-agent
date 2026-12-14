@@ -20,7 +20,8 @@ from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage, Sys
 from langchain_core.utils.json import parse_partial_json
 
 from app.agent.factory import build_agent, build_system_prompt, tool_names
-from app.agent.middleware.current_time_middleware import current_time_line
+from app.agent.middleware.per_call_lines_middleware import current_time_line, per_call_lines
+from app.agent.run_scope import RunScope
 from app.agent.middleware.watched_entities_middleware import WatchedEntitiesMiddleware
 from app.agent.llm import build_llm
 from app.agent.tool_router import select_tools
@@ -425,7 +426,8 @@ async def _run_cases(settings, ctx, max_tier, verbose, save_results,
             block = await home_context.context_block()
             if block:
                 user_turn += "\n\n" + block
-            user_turn += "\n\n" + current_time_line()
+            for line in per_call_lines(RunScope(), current_time_line()):
+                user_turn += "\n\n" + line
             start = time.monotonic()
             msg = await bound.ainvoke([system, HumanMessage(user_turn)])
             duration = time.monotonic() - start
