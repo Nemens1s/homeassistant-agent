@@ -96,8 +96,7 @@ def test_lifespan_wires_audit_and_write_domains(monkeypatch, tmp_path):
                 return {"messages": []}
         return A()
 
-    from app import main as main_mod
-    monkeypatch.setattr(main_mod, "build_agent", fake_build_agent)
+    monkeypatch.setattr("app.startup.build_agent", fake_build_agent)
     settings = _settings()
     settings.allow_actions = True
     settings.audit_db_path = str(tmp_path / "a.db")
@@ -120,8 +119,7 @@ def test_lifespan_wires_durable_checkpointer(monkeypatch, tmp_path):
                 return {"messages": []}
         return A()
 
-    from app import main as main_mod
-    monkeypatch.setattr(main_mod, "build_agent", fake_build_agent)
+    monkeypatch.setattr("app.startup.build_agent", fake_build_agent)
     settings = _settings()
     db = tmp_path / "checkpoints.sqlite"
     settings.checkpoint_db_path = str(db)
@@ -197,25 +195,37 @@ def test_chat_stream_recursion_limit_is_error_event():
     assert events[-1]["type"] == "error"
 
 
-async def test_lifespan_teardown_survives_rest_close_failure():
-    from app import main as main_mod
+async def test_teardown_survives_a_failing_close(monkeypatch):
+    from contextlib import AsyncExitStack
+
+    from app import startup
 
     calls = []
 
     class BadRest:
+        def __init__(self, *a, **k):
+            pass
+
         async def aclose(self):
             calls.append("rest")
-            raise RuntimeError("boom")
 
     class GoodWS:
-        connected = False
+        def __init__(self, *a, **k):
+            pass
+
+        async def start(self, connect_timeout=None):
+            pass
 
         async def stop(self):
             calls.append("ws")
+            raise RuntimeError("boom")
 
+    monkeypatch.setattr(startup, "RestClient", BadRest)
+    monkeypatch.setattr(startup, "WebSocketClient", GoodWS)
     with pytest.raises(RuntimeError):
-        await main_mod._teardown(BadRest(), GoodWS())
-    assert calls == ["rest", "ws"]
+        async with AsyncExitStack() as stack:
+            await startup.start_ha_clients(_settings(), stack)
+    assert calls == ["ws", "rest"]
 
 
 def test_lifespan_builds_fast_path_when_fast_path_enabled(monkeypatch):
@@ -231,8 +241,7 @@ def test_lifespan_builds_fast_path_when_fast_path_enabled(monkeypatch):
                 return {"messages": []}
         return A()
 
-    from app import main as main_mod
-    monkeypatch.setattr(main_mod, "build_agent", fake_build_agent)
+    monkeypatch.setattr("app.startup.build_agent", fake_build_agent)
     settings = _settings()
     settings.allow_actions = True
     settings.fast_path_enabled = True
@@ -366,7 +375,7 @@ def test_unresolved_auto_provider_hot_swaps_agent_on_recovery(monkeypatch):
 async def test_glossary_refresh_task_swaps_the_glossary(monkeypatch):
     import asyncio
 
-    import app.main as main
+    from app import startup
     from app.i18n.glossary import Glossary
 
     built = [None, Glossary([]), Glossary([])]
@@ -384,11 +393,11 @@ async def test_glossary_refresh_task_swaps_the_glossary(monkeypatch):
             self.glossary = glossary
 
     monkeypatch.setattr("app.i18n.refresh.load_glossary", fake_load)
-    monkeypatch.setattr(main, "_GLOSSARY_RETRY_SECONDS", 0)
-    monkeypatch.setattr(main, "_GLOSSARY_REFRESH_SECONDS", 0)
-    monkeypatch.setattr(main, "ws_is_ready", lambda ws: True)
+    monkeypatch.setattr(startup, "_GLOSSARY_RETRY_SECONDS", 0)
+    monkeypatch.setattr(startup, "_GLOSSARY_REFRESH_SECONDS", 0)
+    monkeypatch.setattr(startup, "ws_is_ready", lambda ws: True)
     adapter = Adapter()
-    task = asyncio.create_task(main._refresh_glossary_forever(adapter, None, None, ["en"]))
+    task = asyncio.create_task(startup.refresh_glossary_forever(adapter, None, None, ["en"]))
     for _ in range(20):
         await asyncio.sleep(0)
         if len(calls) >= 3:
@@ -401,7 +410,7 @@ async def test_glossary_refresh_task_swaps_the_glossary(monkeypatch):
 async def test_glossary_refresh_logs_a_repeated_failure_once(monkeypatch, caplog):
     import asyncio
 
-    import app.main as main
+    from app import startup
 
     calls = []
 
@@ -416,10 +425,10 @@ async def test_glossary_refresh_logs_a_repeated_failure_once(monkeypatch, caplog
             raise AssertionError("nothing to swap in")
 
     monkeypatch.setattr("app.i18n.refresh.load_glossary", failing_load)
-    monkeypatch.setattr(main, "_GLOSSARY_RETRY_SECONDS", 0)
-    monkeypatch.setattr(main, "ws_is_ready", lambda ws: True)
-    with caplog.at_level("WARNING", logger=main.log.name):
-        task = asyncio.create_task(main._refresh_glossary_forever(Adapter(), None, None, ["en"]))
+    monkeypatch.setattr(startup, "_GLOSSARY_RETRY_SECONDS", 0)
+    monkeypatch.setattr(startup, "ws_is_ready", lambda ws: True)
+    with caplog.at_level("WARNING", logger=startup.log.name):
+        task = asyncio.create_task(startup.refresh_glossary_forever(Adapter(), None, None, ["en"]))
         for _ in range(20):
             await asyncio.sleep(0)
             if len(calls) >= 3:
@@ -432,7 +441,7 @@ async def test_glossary_refresh_logs_a_repeated_failure_once(monkeypatch, caplog
 async def test_glossary_refresh_makes_no_requests_while_the_websocket_is_down(monkeypatch):
     import asyncio
 
-    from app import main
+    from app import startup
 
     calls = []
 
@@ -448,8 +457,8 @@ async def test_glossary_refresh_makes_no_requests_while_the_websocket_is_down(mo
         enabled = True
 
     monkeypatch.setattr("app.i18n.refresh.load_glossary", load)
-    monkeypatch.setattr(main, "_GLOSSARY_RETRY_SECONDS", 0)
-    task = asyncio.create_task(main._refresh_glossary_forever(
+    monkeypatch.setattr(startup, "_GLOSSARY_RETRY_SECONDS", 0)
+    task = asyncio.create_task(startup.refresh_glossary_forever(
         Adapter(), None, Rest(), ["en"], hassil=object()))
     await asyncio.sleep(0.05)
     task.cancel()

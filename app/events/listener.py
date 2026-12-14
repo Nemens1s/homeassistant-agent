@@ -36,6 +36,7 @@ class EventListener:
         self._runner = runner
         self._settings = settings
         self._rest = rest
+        self._stopped = False
 
     def _entities(self) -> list[str]:
         entities = []
@@ -55,7 +56,14 @@ class EventListener:
         await self._ws.subscribe(build_subscription(entities), self.handle_event)
         log.info("events: watching %s", entities)
 
+    def stop(self) -> None:
+        """Ignore every later event: shutdown is closing the note store and
+        the checkpointer the handlers would use."""
+        self._stopped = True
+
     async def handle_event(self, event: dict) -> None:
+        if self._stopped:
+            return
         trigger = (event.get("variables") or {}).get("trigger") or {}
         entity_id = trigger.get("entity_id") or ""
         old = _state_of(trigger.get("from_state"))

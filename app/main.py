@@ -4,96 +4,30 @@ config-injected and testable (no import-time singletons)."""
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import os
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 
-import httpx
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
+from app import startup
 from app.agent.checkpointer import open_checkpointer
-from app.agent.factory import build_agent
-from app.agent.llm_health import (
-    build_fast_path_probe,
-    build_lang_mt_probe,
-    build_llm_probe,
-    needs_reresolve,
-    reresolve,
-)
 from app.agent.llm_probe import resolve_llm_settings
 from app.api import actions as actions_api
 from app.api import chat as chat_api
 from app.api import notes as notes_api
 from app.api import system as system_api
 from app.api import telemetry as telemetry_api
-from app.audit import AuditSink
 from app.config import Settings, load_settings, warn_if_llm_unset
-from app.constants import WRITE_DOMAINS
 from app.degraded.router import CommandRouter
-from app.events.listener import EventListener
-from app.events.runner import EventRunner
-from app.ha.rest import RestClient
-from app.ha.websocket import WebSocketClient, ws_is_ready
-from app.health import DOWN, UNKNOWN, ServiceHealth
-from app.i18n import build_language_adapter
-from app.i18n.refresh import refresh_glossary_once
-from app.intents import build_hassil_matcher
-from app.needle.menu import every_action_menu
-from app.i18n.store import LangOverlay
-from app.memory.store import NoteStore
-from app.needle.factory import build_fast_path_backend
-from app.retention import RetentionJob, ThreadActivity
-from app.telemetry.setup import get_tracer, init_telemetry, shutdown_telemetry
-from app.telemetry.store import open_store
-from app.tools import registry
-from app.tools.context import ToolContext
 
 _FRONTEND_DIR = Path(__file__).parent.parent / "frontend"
 
 log = logging.getLogger("agent")
 
-LANG_MT_HOLD_S = 30.0
-"""lang-mt's /healthz answers while translation hangs, so a failed call keeps
-it down this long whatever the probe says."""
-
 _APP_LOGGERS = ("agent", "fast_path")
-
-_TOOLS_REFRESH_SECONDS = 300
-_GLOSSARY_REFRESH_SECONDS = 300
-_GLOSSARY_RETRY_SECONDS = 15
-
-
-async def _refresh_glossary_forever(language, ws, rest, languages,
-                                    hassil=None, action_menu=None) -> None:
-    """Run refresh_glossary_once now and then periodically. A failed read
-    keeps the current glossary (fail open)."""
-    filled = False
-    last_error = None
-    while True:
-        if not ws_is_ready(ws):
-            await asyncio.sleep(_GLOSSARY_RETRY_SECONDS)
-            continue
-        try:
-            glossary = await refresh_glossary_once(language, ws, rest, languages,
-                                                   hassil=hassil, action_menu=action_menu)
-            if glossary is not None:
-                if not filled:
-                    log.info("lang: glossary built from HA registries — %d entries",
-                             len(glossary))
-                filled = True
-                last_error = None
-        except Exception as exc:
-            if repr(exc) != last_error:
-                log.warning("lang: glossary refresh failed; keeping the current one",
-                            exc_info=True)
-            last_error = repr(exc)
-        if filled:
-            await asyncio.sleep(_GLOSSARY_REFRESH_SECONDS)
-        else:
-            await asyncio.sleep(_GLOSSARY_RETRY_SECONDS)
 
 
 def _configure_app_logging() -> None:
@@ -112,26 +46,64 @@ def _configure_app_logging() -> None:
             logger.setLevel(logging.INFO)
 
 
-async def _teardown(rest, ws, audit=None, telemetry_provider=None, language=None) -> None:
-    try:
-        if language is not None:
-            try:
-                await language.aclose()
-            except Exception:
-                pass
-        await rest.aclose()
-    finally:
-        try:
-            if ws is not None:
-                await ws.stop()
-        finally:
-            try:
-                if audit is not None:
-                    audit.close()
-            finally:
-                if telemetry_provider is not None:
-                    shutdown_telemetry(telemetry_provider)
+def _disable_langsmith() -> None:
+    """The add-on traces through its own telemetry only (ADR 0009)."""
+    os.environ.pop("LANGSMITH_TRACING", None)
+    os.environ.pop("LANGCHAIN_TRACING_V2", None)
 
+
+def _publisher(app: FastAPI):
+    def publish(agent, settings: Settings) -> None:
+        app.state.agent = agent
+        app.state.settings = settings
+
+    return publish
+
+
+async def _start_core(app: FastAPI, cfg: Settings, stack: AsyncExitStack):
+    """Clients, stores and telemetry: everything before the LLM settings."""
+    _disable_langsmith()
+    telemetry = startup.start_telemetry(cfg, stack)
+    app.state.telemetry = telemetry.provider
+    app.state.telemetry_store = telemetry.snapshot_conn
+    clients = await startup.start_ha_clients(cfg, stack)
+    app.state.rest = clients.rest
+    app.state.ws = clients.ws
+    lang = startup.start_language_layer(cfg, stack)
+    app.state.language = lang.adapter
+    app.state.lang_overlay = lang.overlay
+    notes = startup.start_note_store(cfg, stack)
+    app.state.notes = notes
+    return telemetry, clients, lang, notes
+
+
+async def _start(app: FastAPI, cfg: Settings, stack: AsyncExitStack) -> None:
+    """Every startup step in order; teardown is the stack unwinding."""
+    telemetry, clients, lang, notes = await _start_core(app, cfg, stack)
+    run_cfg = await resolve_llm_settings(cfg)
+    tools = await startup.build_tools(run_cfg, clients, notes=notes, language=lang.adapter)
+    app.state.ctx = tools.ctx
+    app.state.enabled_tools = tools.enabled
+    health = startup.start_health(cfg, run_cfg, tools.fast_path, lang.adapter, stack)
+    app.state.llm_health = health.llm
+    app.state.fp_health = health.fast_path
+    app.state.mt_health = health.lang_mt
+    checkpointer = await stack.enter_async_context(open_checkpointer(run_cfg))
+    agent = startup.AgentHolder(tools, checkpointer, telemetry, health.fast_path,
+                                _publisher(app))
+    agent.rebuild(run_cfg)
+    rt = startup.Runtime(
+        cfg=cfg, run_cfg=run_cfg, clients=clients, lang=lang, notes=notes,
+        telemetry=telemetry, tools=tools, health=health, checkpointer=checkpointer,
+        agent=agent, hassil=startup.build_hassil(run_cfg),
+    )
+    app.state.hassil = rt.hassil
+    app.state.router = CommandRouter(tools.ctx, tools.enabled, health.llm,
+                                     fast_path=tools.fast_path, fp_health=health.fast_path)
+    startup.start_background_loops(stack, rt)
+    app.state.event_listener = await startup.start_event_listener(
+        stack, rt, lambda: app.state.agent)
+    startup.start_retention(stack, rt)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -141,198 +113,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        write_domains = WRITE_DOMAINS if cfg.allow_actions else ()
-        rest = RestClient(cfg.ha_base_url, cfg.ha_token,
-                          allowed_write_domains=write_domains)
-        audit = AuditSink(cfg.audit_db_path)
-        ws: WebSocketClient | None = WebSocketClient(cfg.ws_url, cfg.ha_token)
-        language = build_language_adapter(cfg)
-        app.state.language = language
-        overlay = None
-        if cfg.language_layer_enabled and cfg.checkpoint_db_path:
-            overlay = LangOverlay(cfg.checkpoint_db_path)
-        app.state.lang_overlay = overlay
-        note_store = NoteStore(cfg.checkpoint_db_path)
-        notes = note_store if note_store.available else None
-        app.state.notes = notes
-
-        os.environ.pop("LANGSMITH_TRACING", None)
-        os.environ.pop("LANGCHAIN_TRACING_V2", None)
-
-        telemetry_provider = init_telemetry(cfg)
-        app.state.telemetry = telemetry_provider
-
-        snapshot_conn = None
-        if telemetry_provider is not None and cfg.telemetry_db_path:
-            try:
-                snapshot_conn = open_store(cfg.telemetry_db_path)
-            except Exception:
-                log.warning("telemetry: could not open snapshot conn; skipping snapshot registration")
-
-        app.state.telemetry_store = snapshot_conn
-
-        health_client = None
-        tools_refresh = None
-        glossary_refresh = None
-        llm_health = None
-        fp_health = None
-        mt_health = None
-        try:
-            try:
-                await ws.start(connect_timeout=cfg.ws_connect_timeout)
-            except Exception as exc:
-                log.warning("websocket not connected yet (%s) — retrying in the background", exc)
-                ws.start_background()
-
-            run_cfg = await resolve_llm_settings(cfg)
-
-            health_client = httpx.AsyncClient()
-            unresolved = needs_reresolve(cfg, run_cfg)
-            initial = DOWN if unresolved else UNKNOWN
-            llm_health = ServiceHealth(
-                "llm", build_llm_probe(run_cfg, health_client, unresolved), initial=initial,
-            )
-            app.state.llm_health = llm_health
-
-            ctx = ToolContext(settings=run_cfg, rest=rest, ws=ws, audit=audit, notes=notes, lang=language)
-            ctx.action_menu = every_action_menu(rest, ws, run_cfg.notify_action)
-            registry.load_all()
-            enabled = await registry.resolve_enabled(ctx)
-            app.state.enabled_tools = enabled
-            fast_path = None
-            try:
-                fast_path = build_fast_path_backend(run_cfg, rest, ctx)
-            except Exception:
-                log.exception("fast path failed to build; running agent-only")
-
-            if fast_path is not None:
-                fp_health = ServiceHealth(
-                    "fast_path", build_fast_path_probe(run_cfg.fast_path_url, health_client),
-                )
-            app.state.fp_health = fp_health
-            if language.enabled:
-                mt_health = ServiceHealth(
-                    "lang_mt", build_lang_mt_probe(run_cfg.lang_mt_url, health_client),
-                    passive_hold_s=LANG_MT_HOLD_S,
-                )
-                language.attach_health(mt_health)
-            app.state.mt_health = mt_health
-
-            telemetry_arg = None
-            if telemetry_provider is not None:
-                tracer = get_tracer()
-                telemetry_arg = (tracer, snapshot_conn)
-
-            async with open_checkpointer(run_cfg) as checkpointer:
-                agent = build_agent(
-                    run_cfg, ctx, checkpointer=checkpointer, fast_path=fast_path,
-                    telemetry=telemetry_arg, enabled=enabled, fast_path_health=fp_health,
-                )
-                app.state.settings = run_cfg
-                app.state.ctx = ctx
-                app.state.rest = rest
-                app.state.ws = ws
-                app.state.agent = agent
-                hassil = None
-                try:
-                    hassil = build_hassil_matcher(run_cfg)
-                except Exception:
-                    log.exception("hassil: matcher failed to build; running without it")
-                app.state.hassil = hassil
-                app.state.router = CommandRouter(
-                    ctx, enabled, llm_health, fast_path=fast_path, fp_health=fp_health,
-                )
-
-                still_unresolved = [unresolved]
-
-                def _rebuild_agent(settings: Settings) -> None:
-                    app.state.agent = build_agent(
-                        settings, ctx, checkpointer=checkpointer, fast_path=fast_path,
-                        telemetry=telemetry_arg, enabled=enabled, fast_path_health=fp_health,
-                    )
-                    app.state.settings = settings
-
-                async def _on_llm_recovered() -> None:
-                    if not still_unresolved[0]:
-                        return
-                    fresh = await reresolve(cfg, app.state.settings)
-                    if fresh is None:
-                        return
-                    log.info("llm: provider resolved to %s on recovery; rebuilding agent",
-                             fresh.llm_provider)
-                    _rebuild_agent(fresh)
-                    llm_health.set_probe(build_llm_probe(fresh, health_client))
-                    still_unresolved[0] = False
-
-                async def _refresh_tools_forever() -> None:
-                    while True:
-                        await asyncio.sleep(_TOOLS_REFRESH_SECONDS)
-                        try:
-                            if await registry.refresh_enabled(ctx, enabled):
-                                _rebuild_agent(app.state.settings)
-                        except Exception:
-                            log.warning("tools: refresh failed; keeping the current set",
-                                        exc_info=True)
-
-                tools_refresh = asyncio.create_task(_refresh_tools_forever())
-                if language.enabled or hassil is not None:
-                    glossary_refresh = asyncio.create_task(_refresh_glossary_forever(
-                        language, ws, rest, run_cfg.languages,
-                        hassil=hassil, action_menu=ctx.action_menu,
-                    ))
-                llm_health.on_recovery(_on_llm_recovered)
-                llm_health.start()
-                if fp_health is not None:
-                    fp_health.start()
-                if mt_health is not None:
-                    mt_health.start()
-
-                runner = EventRunner(lambda: app.state.agent, run_cfg, ctx)
-                listener = EventListener(ws, notes, runner, run_cfg, rest)
-                await listener.start()
-                app.state.event_listener = listener
-
-                activity = None
-                if run_cfg.checkpoint_db_path:
-                    try:
-                        activity = ThreadActivity(run_cfg.checkpoint_db_path)
-                    except Exception:
-                        log.warning("retention: thread activity unavailable", exc_info=True)
-                retention = RetentionJob(
-                    run_cfg, telemetry_conn=snapshot_conn, checkpointer=checkpointer,
-                    activity=activity, overlay=overlay, audit=audit,
-                )
-                retention.start()
-
-                try:
-                    yield
-                finally:
-                    retention.stop()
-                    if activity is not None:
-                        activity.close()
-        finally:
-            if tools_refresh is not None:
-                tools_refresh.cancel()
-            if glossary_refresh is not None:
-                glossary_refresh.cancel()
-            if llm_health is not None:
-                await llm_health.stop()
-            if fp_health is not None:
-                await fp_health.stop()
-            if mt_health is not None:
-                await mt_health.stop()
-            if health_client is not None:
-                await health_client.aclose()
-            if snapshot_conn is not None:
-                try:
-                    snapshot_conn.close()
-                except Exception:
-                    pass
-            if overlay is not None:
-                overlay.close()
-            note_store.close()
-            await _teardown(rest, ws, audit=audit, telemetry_provider=telemetry_provider,
-                            language=language)
+        async with AsyncExitStack() as stack:
+            await _start(app, cfg, stack)
+            yield
 
     app = FastAPI(lifespan=lifespan)
 

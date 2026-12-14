@@ -27,7 +27,7 @@ from dataclasses import dataclass, field, replace
 from hassil import Intents, TextSlotList, recognize_all
 from home_assistant_intents import get_intents, get_languages
 
-from app.intents.mapping import MappingRule, Resolved, resolve, slot_value
+from app.intents.mapping import MappingRule, resolve, slot_value
 
 log = logging.getLogger("agent.intents")
 

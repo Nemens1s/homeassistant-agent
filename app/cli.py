@@ -7,6 +7,7 @@ import asyncio
 import json
 import logging
 import time
+from contextlib import AsyncExitStack
 from datetime import datetime
 from pathlib import Path
 from typing import IO
@@ -14,17 +15,13 @@ from typing import IO
 from langchain_core.messages import AIMessage, AIMessageChunk, ToolMessage
 from langgraph.errors import GraphRecursionError
 
+from app import startup
 from app.agent.checkpointer import open_checkpointer
-from app.agent.factory import build_agent
 from app.agent.history import close_stopped_turn
 from app.agent.llm_probe import resolve_llm_settings
-from app.audit import AuditSink
-from app.constants import WRITE_DOMAINS
-from app.needle.factory import build_fast_path_backend
 from app.config import load_settings, warn_if_llm_unset
-from app.ha.rest import RestClient
-from app.ha.websocket import WebSocketClient
-from app.tools.context import ToolContext
+from app.telemetry import conventions as C
+from app.telemetry.setup import get_tracer
 
 
 def _ts() -> str:
@@ -68,213 +65,219 @@ def _open_conv_file(base_dir: Path) -> IO[str]:
     return open(base_dir / name, "w", encoding="utf-8")
 
 
+def _write(conv_file: IO[str] | None, line: str) -> None:
+    if conv_file:
+        conv_file.write(f"{_ts()} {line}\n")
+        conv_file.flush()
+
+
+def _chunk_text(raw) -> str:
+    if isinstance(raw, str):
+        return raw
+    if isinstance(raw, list):
+        parts = []
+        for b in raw:
+            if isinstance(b, dict):
+                parts.append(b.get("text", ""))
+            else:
+                parts.append(str(b))
+        return "".join(parts)
+    return ""
+
+
+class _TurnPrinter:
+    """Streams one agent turn to the terminal (and the transcript): text is
+    buffered per model step and printed only for a step without tool calls."""
+
+    def __init__(self, conv_file: IO[str] | None, show_thinking: bool):
+        self.conv_file = conv_file
+        self.show_thinking = show_thinking
+        self.content_buf: list[str] = []
+        self.think_buf: list[str] = []
+        self.pending_tool_calls: dict[int, dict] = {}
+        self.has_tool_calls = False
+        self.last_response_meta: dict = {}
+
+    def _visible(self) -> list[str]:
+        if self.content_buf:
+            return self.content_buf
+        if not self.has_tool_calls:
+            return self.think_buf
+        return []
+
+    def end_step(self, token) -> None:
+        visible = self._visible()
+        if visible and not self.has_tool_calls:
+            print("".join(visible), end="", flush=True)
+        if self.think_buf:
+            _write(self.conv_file, f"<think> {''.join(self.think_buf)} </think>")
+        self.content_buf = []
+        self.think_buf = []
+        self.has_tool_calls = False
+        if self.conv_file and isinstance(token, ToolMessage):
+            self._write_tool_result(token)
+
+    def _write_tool_result(self, token: ToolMessage) -> None:
+        raw = token.content
+        result = raw if isinstance(raw, str) else json.dumps(raw)
+        for call in self.pending_tool_calls.values():
+            if call.get("id") == token.tool_call_id:
+                _write(self.conv_file, f"Tool: {call['name']}({call['args']}) → {result}")
+                break
+
+    def _collect_tool_calls(self, token: AIMessageChunk) -> None:
+        self.has_tool_calls = True
+        if not self.conv_file:
+            return
+        for chunk in token.tool_call_chunks:
+            idx = chunk.get("index") or 0
+            if idx not in self.pending_tool_calls:
+                self.pending_tool_calls[idx] = {"name": "", "args": "", "id": ""}
+            if chunk.get("name"):
+                self.pending_tool_calls[idx]["name"] = chunk["name"]
+            if chunk.get("id"):
+                self.pending_tool_calls[idx]["id"] = chunk["id"]
+            self.pending_tool_calls[idx]["args"] += chunk.get("args") or ""
+
+    def add(self, token: AIMessageChunk) -> None:
+        if token.response_metadata:
+            self.last_response_meta = token.response_metadata
+        thinking = token.additional_kwargs.get("reasoning_content", "")
+        if thinking:
+            self.think_buf.append(thinking)
+            if self.show_thinking:
+                print(f"\033[2m{thinking}\033[0m", end="", flush=True)
+        if token.tool_call_chunks:
+            self._collect_tool_calls(token)
+        text = _chunk_text(token.content)
+        if text:
+            self.content_buf.append(text)
+
+    def finish(self) -> str | None:
+        """Prints the final answer; returns it (None when nothing showed)."""
+        visible = self._visible()
+        if not visible or self.has_tool_calls:
+            return None
+        answer = "".join(visible)
+        print(answer, end="", flush=True)
+        if self.think_buf and self.content_buf:
+            _write(self.conv_file, f"<think> {''.join(self.think_buf)} </think>")
+        _write(self.conv_file, f"Agent: {answer}")
+        return answer
+
+
+def _set_span(span, key, value) -> None:
+    try:
+        span.set_attribute(key, value)
+    except Exception:
+        pass
+
+
+async def _stream_turn(agent, config, user_input, printer: _TurnPrinter) -> str | None:
+    async for token, _meta in agent.astream(
+        {"messages": [{"role": "user", "content": user_input}]},
+        config=config,
+        stream_mode="messages",
+    ):
+        if isinstance(token, AIMessageChunk):
+            printer.add(token)
+        else:
+            printer.end_step(token)
+    return printer.finish()
+
+
+async def _run_turn(agent, config, settings, user_input, conv_file) -> None:
+    _write(conv_file, f"You: {user_input}")
+    print("Agent: ", end="", flush=True)
+    t0 = time.monotonic()
+    span = get_tracer().start_span(C.SPAN_INVOKE_AGENT)
+    _set_span(span, C.GOSLING_CHANNEL, "cli")
+    _set_span(span, C.GOSLING_ENDPOINT, "cli")
+    _set_span(span, C.GOSLING_INPUT_TEXT, user_input)
+    outcome = "ok"
+    printer = _TurnPrinter(conv_file, settings.show_thinking)
+    try:
+        answer = await _stream_turn(agent, config, user_input, printer)
+        if answer is not None:
+            _set_span(span, C.GOSLING_OUTPUT_TEXT, answer)
+    except GraphRecursionError:
+        await close_stopped_turn(agent, config["configurable"]["thread_id"])
+        outcome = "recursion_limit"
+        msg = f"[stopped: hit the {settings.recursion_limit}-step limit without finishing]"
+        print(f"\n{msg}", end="")
+        _write(conv_file, msg)
+    except Exception as exc:
+        outcome = "error"
+        print(f"\n[error: {exc}]", end="")
+        _write(conv_file, f"[error: {exc}]")
+    finally:
+        _set_span(span, C.GOSLING_OUTCOME, outcome)
+        _set_span(span, C.GOSLING_PATH, "agent")
+        span.end()
+    elapsed = time.monotonic() - t0
+    meta = printer.last_response_meta
+    prompt_tok = meta.get("prompt_eval_count")
+    gen_tok = meta.get("eval_count")
+    tok_str = f" | {prompt_tok} prompt + {gen_tok} gen tokens" if prompt_tok is not None else ""
+    print(f"\n[{elapsed:.1f}s{tok_str}]\n")
+
+
+async def _run_command(agent, config, user_input: str) -> None:
+    cmd = user_input.lower()
+    if cmd == "/history":
+        state = await agent.aget_state(config)
+        msgs = state.values.get("messages", [])
+        print(f"  --- {len(msgs)} message(s) in history ---")
+        _print_history(msgs)
+        print()
+    elif cmd == "/clear":
+        await agent.aupdate_state(config, {"messages": []})
+        print("  (history cleared)\n")
+    else:
+        print(f"  Unknown command: {user_input}  (available: /history, /clear)\n")
+
+
+async def repl(agent, config, settings, conv_file: IO[str] | None) -> None:
+    """Read-eval loop until `bye`, Ctrl+C or EOF."""
+    while True:
+        try:
+            user_input = input("You: ").strip()
+            if user_input == "bye":
+                print("Shutting down")
+                break
+        except (KeyboardInterrupt, EOFError):
+            print("\nBye.")
+            break
+        if not user_input:
+            continue
+        if user_input.startswith("/"):
+            await _run_command(agent, config, user_input)
+            continue
+        await _run_turn(agent, config, settings, user_input, conv_file)
+
+
 async def main(save_conversations: bool = False) -> None:
     logging.basicConfig(level=logging.INFO, format="%(name)s %(message)s")
     settings = load_settings()
     warn_if_llm_unset(settings)
-
-    write_domains = WRITE_DOMAINS if settings.allow_actions else ()
-    rest = RestClient(settings.ha_base_url, settings.ha_token,
-                      allowed_write_domains=write_domains)
-    audit = AuditSink(settings.audit_db_path)
-    ws: WebSocketClient | None = WebSocketClient(settings.ws_url, settings.ha_token)
-    try:
-        await ws.start(connect_timeout=settings.ws_connect_timeout)
-    except Exception as exc:
-        print(f"warning: websocket unavailable ({exc}) — area/automation tools degraded")
-        ws = None
-
-    settings = await resolve_llm_settings(settings)
-    ctx = ToolContext(settings=settings, rest=rest, ws=ws, audit=audit)
-    from app.tools import registry
-    registry.load_all()
-    enabled = await registry.resolve_enabled(ctx)
-    checkpointer_cm = open_checkpointer(settings)
-    checkpointer = await checkpointer_cm.__aenter__()
-    fast_path = None
-    try:
-        fast_path = build_fast_path_backend(settings, rest, ctx)
-    except Exception as exc:
-        print(f"warning: fast path unavailable ({exc})")
-
-    from app.telemetry.setup import init_telemetry, shutdown_telemetry, get_tracer
-    telemetry_provider = init_telemetry(settings)
-    telemetry_arg = None
-    if telemetry_provider is not None:
-        telemetry_arg = (get_tracer(), None)
-
-    agent = build_agent(
-        settings, ctx, checkpointer=checkpointer, fast_path=fast_path,
-        telemetry=telemetry_arg, enabled=enabled,
-    )
-    config = {
-        "configurable": {"thread_id": "cli"},
-        "recursion_limit": settings.recursion_limit,
-    }
-
-    conv_file: IO[str] | None = (
-        _open_conv_file(Path(".conversations")) if save_conversations else None
-    )
-    fast_path_note = "  [fast path ON]" if fast_path is not None else ""
-    print(f"\nAgent ready ({settings.llm_model} via {settings.llm_provider}).{fast_path_note} Ctrl+C to quit.\n")
-    try:
-        while True:
-            try:
-                user_input = input("You: ").strip()
-                if user_input == "bye":
-                    print("Shutting down")
-                    break
-            except (KeyboardInterrupt, EOFError):
-                print("\nBye.")
-                break
-            if not user_input:
-                continue
-            if user_input.startswith("/"):
-                cmd = user_input.lower()
-                if cmd == "/history":
-                    state = await agent.aget_state(config)
-                    msgs = state.values.get("messages", [])
-                    print(f"  --- {len(msgs)} message(s) in history ---")
-                    _print_history(msgs)
-                    print()
-                elif cmd == "/clear":
-                    await agent.aupdate_state(config, {"messages": []})
-                    print("  (history cleared)\n")
-                else:
-                    print(f"  Unknown command: {user_input}  (available: /history, /clear)\n")
-                continue
-            if conv_file:
-                conv_file.write(f"{_ts()} You: {user_input}\n")
-                conv_file.flush()
-            print("Agent: ", end="", flush=True)
-            t0 = time.monotonic()
-            from app.telemetry.setup import get_tracer
-            from app.telemetry import conventions as C
-            _tracer = get_tracer()
-            _span = _tracer.start_span(C.SPAN_INVOKE_AGENT)
-            try:
-                _span.set_attribute(C.GOSLING_CHANNEL, "cli")
-                _span.set_attribute(C.GOSLING_ENDPOINT, "cli")
-                _span.set_attribute(C.GOSLING_INPUT_TEXT, user_input)
-            except Exception:
-                pass
-            _cli_outcome = "ok"
-            try:
-                content_buf: list[str] = []
-                think_buf: list[str] = []
-                pending_tool_calls: dict[int, dict] = {}
-                has_tool_calls = False
-                last_response_meta: dict = {}
-                async for token, _meta in agent.astream(
-                    {"messages": [{"role": "user", "content": user_input}]},
-                    config=config,
-                    stream_mode="messages",
-                ):
-                    if not isinstance(token, AIMessageChunk):
-                        visible = content_buf or (think_buf if not has_tool_calls else [])
-                        if visible and not has_tool_calls:
-                            print("".join(visible), end="", flush=True)
-                        if conv_file and think_buf:
-                            conv_file.write(f"{_ts()} <think> {''.join(think_buf)} </think>\n")
-                            conv_file.flush()
-                        content_buf = []
-                        think_buf = []
-                        has_tool_calls = False
-                        if conv_file and isinstance(token, ToolMessage):
-                            raw = token.content
-                            result = raw if isinstance(raw, str) else json.dumps(raw)
-                            for call in pending_tool_calls.values():
-                                if call.get("id") == token.tool_call_id:
-                                    conv_file.write(
-                                        f"{_ts()} Tool: {call['name']}({call['args']}) → {result}\n"
-                                    )
-                                    conv_file.flush()
-                                    break
-                        continue
-                    if token.response_metadata:
-                        last_response_meta = token.response_metadata
-                    thinking = token.additional_kwargs.get("reasoning_content", "")
-                    if thinking:
-                        think_buf.append(thinking)
-                        if settings.show_thinking:
-                            print(f"\033[2m{thinking}\033[0m", end="", flush=True)
-                    if token.tool_call_chunks:
-                        has_tool_calls = True
-                        if conv_file:
-                            for chunk in token.tool_call_chunks:
-                                idx = chunk.get("index") or 0
-                                if idx not in pending_tool_calls:
-                                    pending_tool_calls[idx] = {"name": "", "args": "", "id": ""}
-                                if chunk.get("name"):
-                                    pending_tool_calls[idx]["name"] = chunk["name"]
-                                if chunk.get("id"):
-                                    pending_tool_calls[idx]["id"] = chunk["id"]
-                                pending_tool_calls[idx]["args"] += chunk.get("args") or ""
-                    raw = token.content
-                    if isinstance(raw, str):
-                        text = raw
-                    elif isinstance(raw, list):
-                        parts = []
-                        for b in raw:
-                            if isinstance(b, dict):
-                                parts.append(b.get("text", ""))
-                            else:
-                                parts.append(str(b))
-                        text = "".join(parts)
-                    else:
-                        text = ""
-                    if text:
-                        content_buf.append(text)
-                visible = content_buf or (think_buf if not has_tool_calls else [])
-                if visible and not has_tool_calls:
-                    print("".join(visible), end="", flush=True)
-                    try:
-                        _span.set_attribute(C.GOSLING_OUTPUT_TEXT, "".join(visible))
-                    except Exception:
-                        pass
-                    if conv_file:
-                        if think_buf and content_buf:
-                            conv_file.write(f"{_ts()} <think> {''.join(think_buf)} </think>\n")
-                        conv_file.write(f"{_ts()} Agent: {''.join(visible)}\n")
-                        conv_file.flush()
-            except GraphRecursionError:
-                await close_stopped_turn(agent, config["configurable"]["thread_id"])
-                _cli_outcome = "recursion_limit"
-                msg = f"[stopped: hit the {settings.recursion_limit}-step limit without finishing]"
-                print(f"\n{msg}", end="")
-                if conv_file:
-                    conv_file.write(f"{_ts()} {msg}\n")
-                    conv_file.flush()
-            except Exception as exc:
-                _cli_outcome = "error"
-                print(f"\n[error: {exc}]", end="")
-                if conv_file:
-                    conv_file.write(f"{_ts()} [error: {exc}]\n")
-                    conv_file.flush()
-            finally:
-                try:
-                    _span.set_attribute(C.GOSLING_OUTCOME, _cli_outcome)
-                    _span.set_attribute(C.GOSLING_PATH, "agent")
-                except Exception:
-                    pass
-                _span.end()
-            elapsed = time.monotonic() - t0
-            prompt_tok = last_response_meta.get("prompt_eval_count")
-            gen_tok = last_response_meta.get("eval_count")
-            tok_str = f" | {prompt_tok} prompt + {gen_tok} gen tokens" if prompt_tok is not None else ""
-            print(f"\n[{elapsed:.1f}s{tok_str}]\n")
-    finally:
-        print("Closing rest client")
-        await rest.aclose()
-        if ws is not None:
-            print("Closing ws client")
-            await ws.stop()
-        audit.close()
-        await checkpointer_cm.__aexit__(None, None, None)
-        if conv_file is not None:
-            conv_file.close()
-        if telemetry_provider is not None:
-            shutdown_telemetry(telemetry_provider)
+    async with AsyncExitStack() as stack:
+        telemetry = startup.start_telemetry(settings, stack, snapshots=False)
+        clients = await startup.start_ha_clients(settings, stack, ws_optional=True)
+        settings = await resolve_llm_settings(settings)
+        tools = await startup.build_tools(settings, clients)
+        checkpointer = await stack.enter_async_context(open_checkpointer(settings))
+        agent = startup.make_agent(settings, tools, checkpointer, telemetry)
+        config = {
+            "configurable": {"thread_id": "cli"},
+            "recursion_limit": settings.recursion_limit,
+        }
+        conv_file = None
+        if save_conversations:
+            conv_file = _open_conv_file(Path(".conversations"))
+            stack.callback(conv_file.close)
+        fast_path_note = "  [fast path ON]" if tools.fast_path is not None else ""
+        print(f"\nAgent ready ({settings.llm_model} via {settings.llm_provider}).{fast_path_note} Ctrl+C to quit.\n")
+        await repl(agent, config, settings, conv_file)
 
 
 if __name__ == "__main__":

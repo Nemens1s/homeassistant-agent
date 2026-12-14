@@ -1,7 +1,7 @@
 # ADR 0004 — Health checks and LLM outage semantics
 
 - Status: accepted · Recorded: 2026-12-09
-- Code: `app/api/system.py`, `app/agent/llm.py`, `app/agent/llm_health.py`, `app/agent/llm_probe.py`, `app/health.py`, `app/agent/streaming.py`, `app/api/chat.py`, `app/degraded/router.py`, `app/i18n/client.py`, `app/main.py`
+- Code: `app/api/system.py`, `app/agent/llm.py`, `app/agent/llm_health.py`, `app/agent/llm_probe.py`, `app/health.py`, `app/agent/streaming.py`, `app/api/chat.py`, `app/degraded/router.py`, `app/i18n/client.py`, `app/main.py`, `app/startup.py`
 
 ## Decision
 - `/api/health` is ALWAYS HTTP 200. The Supervisor watchdog restarts the add-on on any other status; a 503 during an LLM outage would restart-loop the add-on while degraded mode is what should answer. The body carries the real state; trackers are read, never probed, there.

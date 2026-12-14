@@ -1,7 +1,7 @@
 # ADR 0006 — Event-triggered notes fire at most once and mostly without the LLM
 
 - Status: accepted · Recorded: 2026-12-09
-- Code: `app/events/listener.py`, `app/events/runner.py`, `app/memory/store.py`, `app/events/clock.py`
+- Code: `app/events/listener.py`, `app/events/runner.py`, `app/memory/store.py`, `app/events/clock.py`, `app/startup.py`
 
 ## Decision
 - A note is marked fired BEFORE the run: a crash mid-run must not fire it twice.

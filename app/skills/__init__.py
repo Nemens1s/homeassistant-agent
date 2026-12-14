@@ -30,9 +30,12 @@ def _parse_frontmatter(text: str) -> tuple[dict, str] | None:
     if not text.startswith("---"):
         return None
     lines = text.split("\n")
-    try:
-        close = next(i for i, l in enumerate(lines[1:], 1) if l.strip() == "---")
-    except StopIteration:
+    close = None
+    for index in range(1, len(lines)):
+        if lines[index].strip() == "---":
+            close = index
+            break
+    if close is None:
         return None
     try:
         meta = yaml.safe_load("\n".join(lines[1:close])) or {}

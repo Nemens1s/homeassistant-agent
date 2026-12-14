@@ -1,7 +1,7 @@
 # ADR 0007 — Language layer detection and masking rules
 
 - Status: accepted · Recorded: 2026-12-09
-- Code: `app/i18n/*`, `app/api/chat.py`
+- Code: `app/i18n/*`, `app/api/chat.py`, `app/startup.py`
 
 ## Decision
 - Local detection first. lingua's confidences sum to 1 over the configured languages, so "top wins" is meaningless with two; a local result must be ≥ 0.9 (not `min_confidence`, which is lang-mt's scale).

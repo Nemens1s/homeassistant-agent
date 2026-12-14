@@ -1,7 +1,7 @@
 # ADR 0009 — SQLite persistence and telemetry plumbing
 
 - Status: accepted · Recorded: 2026-12-09
-- Code: `app/memory/store.py`, `app/retention.py`, `app/main.py`, `app/api/chat.py`, `app/telemetry/*`
+- Code: `app/memory/store.py`, `app/retention.py`, `app/main.py`, `app/startup.py`, `app/api/chat.py`, `app/telemetry/*`
 
 ## Decision
 - `NoteStore` uses autocommit. The checkpoint DB is shared; a write from a stale snapshot fails with "database is locked", and in implicit-transaction mode that left the transaction open so every later write failed.

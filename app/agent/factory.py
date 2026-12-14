@@ -20,7 +20,7 @@ from app.agent.middleware.action_match_middleware import ActionRowsProvider
 from app.agent.middleware.watched_entities import WATCHED_ENTITIES_CAP
 from app.config import Settings
 from app.constants import AI_AUTOMATION_PREFIX_ACTION, AI_SCRIPT_PREFIX_ACTION
-from app.needle.menu import MenuProvider, every_action_menu
+from app.needle.menu import every_action_menu
 from app.skills import list_skills
 from app.telemetry.snapshots import register_prompt, register_toolset
 from app.tools import registry
