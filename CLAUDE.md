@@ -69,6 +69,8 @@ detail lives. Read the linked ADR before changing the area.
 - `degraded/` — `CommandRouter`: slash commands always, free text only while
   the LLM is down. Runs tools through the adapter; never checkpointed.
   ADRs 0003, 0004.
+- `startup.py` — named startup steps shared by `main.py` and `cli.py`; each
+  registers its cleanup on one `AsyncExitStack` (teardown = reverse setup).
 - `api/` + `main.py` — FastAPI app factory (`create_app --factory`), no
   import-time singletons; routers read `request.app.state`. `ChatTurn` owns
   routing/translation/outage; `assist` replies are de-markdowned in code

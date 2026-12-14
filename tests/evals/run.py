@@ -192,7 +192,7 @@ def _write_to_file(output: dict) -> None:
     (out_dir / filename).write_text(json.dumps(output, indent=2))
 
 async def _open_context(settings) -> ToolContext:
-    """Build the same ToolContext production builds (app/main.py), so the
+    """Build the same ToolContext production builds (app/startup.py), so the
     availability probes and the agent run see real HA. The note store is
     in-memory: notes the evals create are thrown away at exit and can never
     reach the add-on's listener."""

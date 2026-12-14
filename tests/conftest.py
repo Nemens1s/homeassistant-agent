@@ -127,4 +127,4 @@ def _llm_health_without_verdict(monkeypatch):
 
         return probe
 
-    monkeypatch.setattr("app.main.build_llm_probe", _no_verdict_probe)
+    monkeypatch.setattr("app.startup.build_llm_probe", _no_verdict_probe)

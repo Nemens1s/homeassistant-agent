@@ -143,6 +143,14 @@ async def test_matched_event_marks_fired_before_running(store):
     assert len(runner.runs) == 1
 
 
+async def test_stopped_listener_ignores_matching_events(store):
+    _vacuum_note(store)
+    listener, _, runner = _listener(store)
+    listener.stop()
+    await listener.handle_event(_event(VACUUM, "docked", "cleaning"))
+    assert runner.runs == []
+
+
 @pytest.mark.parametrize("old, new", [("unavailable", "cleaning"), ("cleaning", "unknown")])
 async def test_unavailable_transitions_are_ignored(store, old, new):
     _vacuum_note(store, to_state=None)

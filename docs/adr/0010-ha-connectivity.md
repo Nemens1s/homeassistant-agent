@@ -1,7 +1,7 @@
 # ADR 0010 — Home Assistant connectivity and boot behaviour
 
 - Status: accepted · Recorded: 2026-12-09
-- Code: `app/ha/websocket.py`, `app/ha/rest.py`, `app/main.py`, `app/api/actions.py`
+- Code: `app/ha/websocket.py`, `app/ha/rest.py`, `app/main.py`, `app/startup.py`, `app/api/actions.py`
 
 ## Decision
 - Desired subscriptions survive reconnects; `_active` maps only the current connection's ids. Resubscription iterates the live list by index so a `subscribe()` landing mid-send isn't lost. Event handlers run as tasks so a slow one never blocks the reader.

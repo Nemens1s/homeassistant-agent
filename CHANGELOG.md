@@ -6,6 +6,19 @@ produces: the next patch by default (the bump workflow sets it), or a
 minor/major version set by hand in `pyproject.toml` + `config.yaml`
 (the workflow then leaves it alone).
 
+## 0.5.18
+
+### Changed
+
+- Internal: the add-on and the CLI now start up through the same named
+  steps (`app/startup.py`), and shutdown runs in reverse startup order. The
+  CLI also gets the shared action menu, as the add-on already did.
+- Internal: unused imports removed; `ruff check app` is clean.
+
+### Fixed
+
+- Note firings stop at shutdown, before the stores they use are closed.
+
 ## 0.5.17
 
 ### Changed
