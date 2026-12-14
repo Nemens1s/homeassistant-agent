@@ -15,6 +15,8 @@ minor/major version set by hand in `pyproject.toml` + `config.yaml`
   copied once for all three instead of three times. The prompt the model sees is unchanged.
 - A little more room is kept free for those lines, so a long room or
   person name no longer pushes a full history past the context window.
+- README: says where the add-on stores conversations (`/data`, kept across
+  restarts) instead of pointing at an option the add-on no longer has.
 
 ## 0.5.13
 
