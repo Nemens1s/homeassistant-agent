@@ -73,6 +73,8 @@ detail lives. Read the linked ADR before changing the area.
   import-time singletons; routers read `request.app.state`. `ChatTurn` owns
   routing/translation/outage; `assist` replies are de-markdowned in code
   (`api/spoken.py`). `/api/health` always returns 200.
+- `cache.py` — `TtlCache`, the one TTL cache (coalesced misses, failures
+  never cached, stamp after load). No hand-rolled caches. ADR 0013.
 - `retention.py` — daily pruning of telemetry and idle threads. ADR 0009.
 
 ## Hard rules

@@ -64,8 +64,8 @@ def build_middleware(
         if settings.max_tier >= 2:
             clock_entity = settings.clock_entity or None
         middleware.append(PreFetchMiddleware(rest, ws, clock_entity=clock_entity))
-    home_context = None
+    line_providers = []
     if settings.watched_entities and rest is not None:
-        home_context = WatchedEntitiesContext(rest, settings.watched_entities)
-    middleware.append(PerCallLinesMiddleware(home_context))
+        line_providers.append(WatchedEntitiesContext(rest, settings.watched_entities).context_block)
+    middleware.append(PerCallLinesMiddleware(line_providers))
     return middleware

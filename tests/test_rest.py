@@ -177,7 +177,9 @@ async def test_get_script_config_is_cached_within_ttl():
         calls.append(request.url.path)
         return httpx.Response(200, json={"alias": "x"})
 
-    client = _client(handler)
+    now = [100.0]
+    client = RestClient("http://ha.test", "tok", transport=httpx.MockTransport(handler),
+                        clock=lambda: now[0])
     await client.get_script_config("ai_action_lights_on")
     await client.get_script_config("ai_action_lights_on")
     assert len(calls) == 1
@@ -185,8 +187,7 @@ async def test_get_script_config_is_cached_within_ttl():
     await client.get_script_config("ai_action_other")
     assert len(calls) == 2
 
-    stamp, config = client._script_configs["ai_action_lights_on"]
-    client._script_configs["ai_action_lights_on"] = (stamp - SCRIPT_CONFIG_TTL_S - 1, config)
+    now[0] += SCRIPT_CONFIG_TTL_S + 1
     await client.get_script_config("ai_action_lights_on")
     assert len(calls) == 3
     await client.aclose()

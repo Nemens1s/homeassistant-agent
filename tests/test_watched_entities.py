@@ -6,15 +6,18 @@ from app.agent.middleware.watched_entities import WatchedEntitiesContext
 
 
 class FakeRest:
-    def __init__(self, states, fail=()):
-        self.states, self.fail, self.calls = states, set(fail), 0
+    def __init__(self, states, fail=False):
+        self.states, self.fail, self.calls = states, fail, 0
 
-    async def get_state(self, eid):
+    async def list_states(self):
         self.calls += 1
-        if eid in self.fail:
+        if self.fail:
             raise RuntimeError("boom")
-        return {"entity_id": eid, "state": self.states[eid],
-                "attributes": {"friendly_name": eid.split(".")[1].title()}}
+        result = []
+        for eid, state in self.states.items():
+            result.append({"entity_id": eid, "state": state,
+                           "attributes": {"friendly_name": eid.split(".")[1].title()}})
+        return result
 
 
 def _req(messages):
@@ -25,7 +28,7 @@ def _req(messages):
 
 
 def _mw(rest, ids, **kwargs):
-    return PerCallLinesMiddleware(WatchedEntitiesContext(rest, ids, **kwargs))
+    return PerCallLinesMiddleware([WatchedEntitiesContext(rest, ids, **kwargs).context_block])
 
 
 async def _run(mw, req):
@@ -82,9 +85,58 @@ async def test_over_cap_passes_through():
 
 
 async def test_failed_state_read_still_lists_entity():
-    mw = _mw(FakeRest({}, fail=["vacuum.x"]), ["vacuum.x"])
+    mw = _mw(FakeRest({}, fail=True), ["vacuum.x"])
     out = await _run(mw, _req([HumanMessage("hi")]))
     assert "- vacuum.x\n" in out.messages[-1].content
+
+
+async def test_all_failed_block_is_retried_after_retry_s_not_ttl():
+    now = [0.0]
+    rest = FakeRest({"vacuum.x": "docked"}, fail=True)
+    ctx = WatchedEntitiesContext(rest, ["vacuum.x"], ttl_s=60, retry_s=5,
+                                 clock=lambda: now[0])
+    assert "- vacuum.x\n" in await ctx.context_block()
+    rest.fail = False
+    now[0] = 4.0
+    assert "- vacuum.x\n" in await ctx.context_block()
+    assert rest.calls == 1
+    now[0] = 6.0
+    assert 'vacuum.x "X" = docked' in await ctx.context_block()
+    assert rest.calls == 2
+
+
+async def test_missing_ids_warned_once(caplog):
+    now = [0.0]
+    rest = FakeRest({"vacuum.x": "docked"})
+    ctx = WatchedEntitiesContext(rest, ["sensor.gone"], ttl_s=1, clock=lambda: now[0])
+    await ctx.context_block()
+    now[0] = 10.0
+    await ctx.context_block()
+    warnings = []
+    for record in caplog.records:
+        if "not found" in record.getMessage():
+            warnings.append(record)
+    assert len(warnings) == 1
+    assert rest.calls == 2
+
+
+async def test_missing_entity_listed_bare_and_block_cached():
+    rest = FakeRest({"vacuum.x": "docked"})
+    ctx = WatchedEntitiesContext(rest, ["vacuum.x", "sensor.gone"], ttl_s=60)
+    block = await ctx.context_block()
+    assert "- sensor.gone\n" in block
+    await ctx.context_block()
+    assert rest.calls == 1
+
+
+async def test_cache_expires_after_ttl():
+    now = [0.0]
+    rest = FakeRest({"vacuum.x": "docked"})
+    ctx = WatchedEntitiesContext(rest, ["vacuum.x"], ttl_s=20, clock=lambda: now[0])
+    await ctx.context_block()
+    now[0] = 21.0
+    await ctx.context_block()
+    assert rest.calls == 2
 
 
 async def test_states_cached_within_ttl():

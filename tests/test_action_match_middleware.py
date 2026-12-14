@@ -12,7 +12,7 @@ from app.agent.middleware.action_match_middleware import (
     ActionRowsProvider,
 )
 from app.agent.middleware.telemetry_middleware import synthetic_path
-from app.needle.menu import Menu, MenuItem
+from app.needle.menu import Menu, MenuItem, MenuProvider
 
 ROWS = [
     {"entity_id": "script.ai_action_lights_on", "name": "AI Action: Lights On", "exact_match": True},
@@ -242,11 +242,11 @@ async def test_rows_provider_backs_off_after_a_failure():
     assert menu.calls == 1
 
 
-class _SlowFailingMenu:
+class _SlowFailingRest:
     def __init__(self):
         self.calls = 0
 
-    async def get(self):
+    async def list_states(self):
         self.calls += 1
         await asyncio.sleep(0.01)
         raise RuntimeError("HA timeout")
@@ -254,11 +254,11 @@ class _SlowFailingMenu:
 
 @pytest.mark.asyncio
 async def test_requests_queued_behind_a_failed_fetch_do_not_retry():
-    menu = _SlowFailingMenu()
-    provider = ActionRowsProvider(menu, backoff_s=60)
+    rest = _SlowFailingRest()
+    provider = ActionRowsProvider(MenuProvider(rest), backoff_s=60)
     results = await asyncio.gather(provider.get(), provider.get(), provider.get())
     assert results == [[], [], []]
-    assert menu.calls == 1
+    assert rest.calls == 1
 
 
 @pytest.mark.asyncio

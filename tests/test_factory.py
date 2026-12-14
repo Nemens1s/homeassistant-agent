@@ -220,27 +220,48 @@ def test_tool_subsetting_flag_toggles_middleware():
     assert not any(isinstance(m, ToolSubsetMiddleware) for m in mws(False))
 
 
-def test_per_call_lines_carries_watched_entities_context():
+class _WatchedRest:
+    async def list_states(self):
+        return [{"entity_id": "vacuum.x", "state": "docked",
+                 "attributes": {"friendly_name": "Vacuum"}}]
+
+
+async def _prompt_of(middleware) -> str:
+    from langchain.agents.middleware import ModelRequest
+
+    request = ModelRequest(model=object(), messages=[HumanMessage("hi")], system_message=None,
+                           tool_choice=None, tools=[], response_format=None, state={},
+                           runtime=None)
+    seen = {}
+
+    async def handler(r):
+        seen["content"] = r.messages[-1].content
+        return AIMessage(content="ok")
+
+    await middleware.awrap_model_call(request, handler)
+    return seen["content"]
+
+
+async def test_per_call_lines_carries_watched_entities_context():
     from app.agent.factory import build_middleware
-    from app.agent.middleware.watched_entities import WatchedEntitiesContext
     from app.tools.adapter import LoopGuard
 
     s = Settings(_env_file=None, enable_tool_subsetting=True, watched_entities=["vacuum.x"])
-    middleware = build_middleware(s, LoopGuard(), "prompt", 1024, rest=object())
+    middleware = build_middleware(s, LoopGuard(), "prompt", 1024, rest=_WatchedRest())
     assert isinstance(middleware[0], ToolSubsetMiddleware)
-    assert isinstance(middleware[-1]._home_context, WatchedEntitiesContext)
+    assert 'vacuum.x "Vacuum" = docked' in await _prompt_of(middleware[-1])
 
 
-def test_watched_entities_context_absent_without_rest_or_ids():
+async def test_watched_entities_context_absent_without_rest_or_ids():
     from app.agent.factory import build_middleware
     from app.tools.adapter import LoopGuard
 
     s_no_ids = Settings(_env_file=None, watched_entities=[])
     s_no_rest = Settings(_env_file=None, watched_entities=["vacuum.x"])
-    with_rest = build_middleware(s_no_ids, LoopGuard(), "prompt", 1024, rest=object())
+    with_rest = build_middleware(s_no_ids, LoopGuard(), "prompt", 1024, rest=_WatchedRest())
     without_rest = build_middleware(s_no_rest, LoopGuard(), "prompt", 1024)
-    assert with_rest[-1]._home_context is None
-    assert without_rest[-1]._home_context is None
+    assert "<home_context>" not in await _prompt_of(with_rest[-1])
+    assert "<home_context>" not in await _prompt_of(without_rest[-1])
 
 
 def test_fast_path_menu_spans_automation_and_script_prefixes():
@@ -421,3 +442,9 @@ def test_history_budget_reserves_room_for_watched_entities(tmp_path):
     watched = Settings(_env_file=None, num_ctx=16384, watched_entities=watched_ids)
     prompt = build_system_prompt(plain, tmp_path)
     assert history_budget(watched, prompt, tools) < history_budget(plain, prompt, tools)
+
+
+def test_latest_human_text_skips_a_turn_without_text_content():
+    odd = HumanMessage("x")
+    odd.content = None
+    assert latest_human_text([HumanMessage("earlier"), AIMessage("a"), odd]) == "earlier"

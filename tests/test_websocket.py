@@ -5,6 +5,7 @@ import logging
 import pytest
 import websockets
 
+from app.cache import MISSING
 from app.ha.websocket import WebSocketClient
 
 AREAS = [{"area_id": "living", "name": "Living room"}]
@@ -189,9 +190,9 @@ async def test_disconnect_clears_cache(server_url):
     client = WebSocketClient(server_url, "secret")
     await client.start(connect_timeout=5)
     await client.request_cached("config/area_registry/list")
-    assert client._cache
+    assert client._cache.last("config/area_registry/list") is not MISSING
     client._handle_disconnect(ConnectionError("test"))
-    assert client._cache == {}
+    assert client._cache.last("config/area_registry/list") is MISSING
     assert not client.connected
     await client.stop()
 

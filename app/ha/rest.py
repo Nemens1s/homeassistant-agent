@@ -9,8 +9,11 @@ effectively read-only.
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 
 import httpx
+
+from app.cache import TtlCache
 
 SCRIPT_CONFIG_TTL_S = 60.0
 
@@ -23,9 +26,10 @@ class RestClient:
         timeout: float = 30.0,
         transport: httpx.BaseTransport | None = None,
         allowed_write_domains: tuple[str, ...] = (),
+        clock: Callable[[], float] = time.monotonic,
     ):
         self._allowed_write_domains = allowed_write_domains
-        self._script_configs: dict[str, tuple[float, dict]] = {}
+        self._script_configs = TtlCache(SCRIPT_CONFIG_TTL_S, clock=clock)
         self._client = httpx.AsyncClient(
             base_url=base_url,
             headers={
@@ -84,12 +88,10 @@ class RestClient:
     async def get_script_config(self, object_id: str) -> dict:
         """Cached for SCRIPT_CONFIG_TTL_S per object_id (like
         WebSocketClient.request_cached); failures are not cached."""
-        hit = self._script_configs.get(object_id)
-        if hit is not None and time.monotonic() - hit[0] < SCRIPT_CONFIG_TTL_S:
-            return hit[1]
-        config = await self._get_json(f"/api/config/script/config/{object_id}")
-        self._script_configs[object_id] = (time.monotonic(), config)
-        return config
+        async def load() -> dict:
+            return await self._get_json(f"/api/config/script/config/{object_id}")
+
+        return await self._script_configs.get(load, key=object_id)
 
     async def call_service(
         self, domain: str, service: str, entity_id: str | None = None,
