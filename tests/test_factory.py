@@ -220,41 +220,27 @@ def test_tool_subsetting_flag_toggles_middleware():
     assert not any(isinstance(m, ToolSubsetMiddleware) for m in mws(False))
 
 
-def test_watched_entities_middleware_placed_after_tool_subset():
+def test_per_call_lines_carries_watched_entities_context():
     from app.agent.factory import build_middleware
-    from app.agent.middleware.watched_entities_middleware import WatchedEntitiesMiddleware
+    from app.agent.middleware.watched_entities import WatchedEntitiesContext
     from app.tools.adapter import LoopGuard
 
     s = Settings(_env_file=None, enable_tool_subsetting=True, watched_entities=["vacuum.x"])
     middleware = build_middleware(s, LoopGuard(), "prompt", 1024, rest=object())
-
-    tool_subset_index = None
-    watched_index = None
-    for i, m in enumerate(middleware):
-        if isinstance(m, ToolSubsetMiddleware):
-            tool_subset_index = i
-        if isinstance(m, WatchedEntitiesMiddleware):
-            watched_index = i
-    assert tool_subset_index is not None
-    assert watched_index is not None
-    assert watched_index > tool_subset_index
+    assert isinstance(middleware[0], ToolSubsetMiddleware)
+    assert isinstance(middleware[-1]._home_context, WatchedEntitiesContext)
 
 
-def test_watched_entities_middleware_absent_without_rest_or_ids():
+def test_watched_entities_context_absent_without_rest_or_ids():
     from app.agent.factory import build_middleware
-    from app.agent.middleware.watched_entities_middleware import WatchedEntitiesMiddleware
     from app.tools.adapter import LoopGuard
 
     s_no_ids = Settings(_env_file=None, watched_entities=[])
     s_no_rest = Settings(_env_file=None, watched_entities=["vacuum.x"])
-    assert not any(
-        isinstance(m, WatchedEntitiesMiddleware)
-        for m in build_middleware(s_no_ids, LoopGuard(), "prompt", 1024, rest=object())
-    )
-    assert not any(
-        isinstance(m, WatchedEntitiesMiddleware)
-        for m in build_middleware(s_no_rest, LoopGuard(), "prompt", 1024)
-    )
+    with_rest = build_middleware(s_no_ids, LoopGuard(), "prompt", 1024, rest=object())
+    without_rest = build_middleware(s_no_rest, LoopGuard(), "prompt", 1024)
+    assert with_rest[-1]._home_context is None
+    assert without_rest[-1]._home_context is None
 
 
 def test_fast_path_menu_spans_automation_and_script_prefixes():
@@ -329,7 +315,8 @@ def test_per_call_lines_are_innermost():
 
     s = Settings(_env_file=None, enable_tool_subsetting=False, watched_entities=["vacuum.x"])
     names = [type(m).__name__ for m in build_middleware(s, LoopGuard(), "prompt", 1024, rest=object())]
-    assert names[-2:] == ["WatchedEntitiesMiddleware", "PerCallLinesMiddleware"]
+    assert names[-1] == "PerCallLinesMiddleware"
+    assert "WatchedEntitiesMiddleware" not in names
 
 
 _FIXTURES = Path(__file__).parent / "fixtures"

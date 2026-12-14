@@ -17,6 +17,7 @@ from app.agent.memory import BoundedMemorySaver
 from app.agent.llm import build_llm
 from app.agent.middleware import build_middleware
 from app.agent.middleware.action_match_middleware import ActionRowsProvider
+from app.agent.middleware.watched_entities import WATCHED_ENTITIES_CAP
 from app.config import Settings
 from app.constants import AI_AUTOMATION_PREFIX_ACTION, AI_SCRIPT_PREFIX_ACTION
 from app.needle.menu import MenuProvider, every_action_menu
@@ -32,7 +33,6 @@ _TEMPLATE_ALLOWANCE = 200
 _MIN_HISTORY_BUDGET = 1024
 _PER_CALL_LINES_ALLOWANCE = 160
 _PER_WATCHED_ENTITY_TOKENS = 20
-WATCHED_ENTITIES_CAP = 30
 
 _ACTION_ROWS_TTL_S = 60
 

@@ -7,7 +7,6 @@ from langchain_core.messages import AIMessage, HumanMessage
 from app.agent.middleware import build_middleware
 from app.agent.middleware.per_call_lines_middleware import PerCallLinesMiddleware
 from app.agent.middleware.fast_path_middleware import FastPathMiddleware
-from app.agent.middleware.watched_entities_middleware import WatchedEntitiesMiddleware
 from app.fast_path.backend import Decision, FakeBackend
 from app.needle.menu import Menu, MenuItem
 from app.tools.adapter import LoopGuard
@@ -108,9 +107,10 @@ async def test_fastpath_classifies_raw_text_without_watched_entities_block():
                            rest=_Rest())
     chain = []
     for m in mws:
-        if isinstance(m, (FastPathMiddleware, WatchedEntitiesMiddleware, PerCallLinesMiddleware)):
+        if isinstance(m, (FastPathMiddleware, PerCallLinesMiddleware)):
             chain.append(m)
-    assert len(chain) == 3
+    assert len(chain) == 2
+    assert chain[-1]._home_context is not None
 
     async def model(request):
         return AIMessage(content="ok")
@@ -123,14 +123,15 @@ async def test_fastpath_classifies_raw_text_without_watched_entities_block():
     assert backend.messages == ["turn off concorde"]
 
 
-def test_prefetch_sits_inside_fastpath_and_outside_watched_entities():
+def test_prefetch_sits_inside_fastpath_and_outside_per_call_lines():
     s = Settings(_env_file=None, allow_actions=True, enable_tool_subsetting=False,
                  watched_entities=["light.a"])
     mws = build_middleware(s, LoopGuard(), "p", 1024, fast_path=(FakeBackend(), _Menu()),
                            rest=object())
     names = _types(mws)
     assert names.index("FastPathMiddleware") < names.index("PreFetchMiddleware")
-    assert names.index("PreFetchMiddleware") < names.index("WatchedEntitiesMiddleware")
+    assert names.index("PreFetchMiddleware") < names.index("PerCallLinesMiddleware")
+    assert names[-1] == "PerCallLinesMiddleware"
 
 
 def test_prefetch_off_by_setting():

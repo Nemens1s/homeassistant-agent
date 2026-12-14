@@ -16,7 +16,7 @@ READ tier, never HA). A wrong one would save a wrong reminder, so
 timegrammar refuses anything it is not sure of and the rule then stays out.
 
 Sits inside FastPath (Needle sees the raw message) and outside
-WatchedEntities (the decision sees the text before <home_context>).
+PerCallLines (the decision sees the text before <home_context>).
 Never fails a request: any error falls through to the model."""
 
 from __future__ import annotations

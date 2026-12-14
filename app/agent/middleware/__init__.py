@@ -11,7 +11,7 @@ from app.agent.middleware.action_match_middleware import ActionMatchMiddleware
 from app.agent.middleware.fast_path_middleware import ActionReplyMiddleware, FastPathMiddleware
 from app.agent.middleware.hassil_middleware import HassilMiddleware
 from app.agent.middleware.prefetch_middleware import PreFetchMiddleware
-from app.agent.middleware.watched_entities_middleware import WatchedEntitiesMiddleware
+from app.agent.middleware.watched_entities import WatchedEntitiesContext
 from app.config import Settings
 from app.intents import hassil_runs
 from app.tools.adapter import LoopGuard
@@ -64,7 +64,8 @@ def build_middleware(
         if settings.max_tier >= 2:
             clock_entity = settings.clock_entity or None
         middleware.append(PreFetchMiddleware(rest, ws, clock_entity=clock_entity))
+    home_context = None
     if settings.watched_entities and rest is not None:
-        middleware.append(WatchedEntitiesMiddleware(rest, settings.watched_entities))
-    middleware.append(PerCallLinesMiddleware())
+        home_context = WatchedEntitiesContext(rest, settings.watched_entities)
+    middleware.append(PerCallLinesMiddleware(home_context))
     return middleware

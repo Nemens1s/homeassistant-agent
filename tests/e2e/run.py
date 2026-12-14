@@ -50,7 +50,6 @@ from app.agent.middleware import (
     PerCallLinesMiddleware,
     PreFetchMiddleware,
     ToolSubsetMiddleware,
-    WatchedEntitiesMiddleware,
 )
 from app.agent.middleware.telemetry_middleware import TelemetryMiddleware
 from app.agent.middleware.telemetry_middleware import synthetic_path
@@ -82,8 +81,7 @@ build_middleware's order. ToolSubset is kept because it narrows the tools
 pre-fetch sees."""
 
 PASS_THROUGH_LAYERS = (ContextWindowMiddleware, LoopGuardResetMiddleware, HistoryCapMiddleware,
-                       TelemetryMiddleware, ActionReplyMiddleware, WatchedEntitiesMiddleware,
-                       PerCallLinesMiddleware)
+                       TelemetryMiddleware, ActionReplyMiddleware, PerCallLinesMiddleware)
 """Layers that only shape the prompt or act after a tool result; they never
 answer a first step on their own."""
 

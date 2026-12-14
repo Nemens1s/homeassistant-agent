@@ -6,6 +6,15 @@ produces: the next patch by default (the bump workflow sets it), or a
 minor/major version set by hand in `pyproject.toml` + `config.yaml`
 (the workflow then leaves it alone).
 
+## 0.5.15
+
+### Changed
+
+- The watched-devices list is now added to each model call in the same step
+  as the request context, reply style and time, so the latest message is
+  copied once instead of twice. A message with an image now gets the list too
+  instead of silently losing it. The prompt is otherwise unchanged.
+
 ## 0.5.14
 
 ### Changed
