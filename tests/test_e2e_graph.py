@@ -9,8 +9,8 @@ from langchain_core.messages import AIMessage
 
 from app.agent import factory as factory_mod
 from app.config import Settings
-from app.tools import registry
 from app.tools.context import ToolContext
+from tests.tool_registry import TOOL_REGISTRY
 
 
 class ScriptedModel(FakeMessagesListChatModel):
@@ -28,12 +28,11 @@ class FakeRest:
 
 
 def _scripted_agent(monkeypatch, responses):
-    registry._reset_for_tests()
     settings = Settings(_env_file=None, allow_actions=False)
     ctx = ToolContext(settings=settings, rest=FakeRest(), ws=None)
     model = ScriptedModel(responses=responses)
     monkeypatch.setattr(factory_mod, "build_llm", lambda s: model)
-    return factory_mod.build_agent(settings, ctx)
+    return factory_mod.build_agent(settings, ctx, TOOL_REGISTRY)
 
 
 async def test_tool_call_flows_through_adapter_and_middleware(monkeypatch):
@@ -51,7 +50,6 @@ async def test_tool_call_flows_through_adapter_and_middleware(monkeypatch):
     envelope = json.loads(tool_msgs[0].content)
     assert envelope["status"] == "ok"
     assert result["messages"][-1].content == "The kitchen light is on."
-    registry._reset_for_tests()
 
 
 async def test_guard_resets_between_runs(monkeypatch):
@@ -69,15 +67,13 @@ async def test_guard_resets_between_runs(monkeypatch):
     for result in (r1, r2):
         env = json.loads([m for m in result["messages"] if m.type == "tool"][-1].content)
         assert env["status"] == "ok"
-    registry._reset_for_tests()
 
 
 async def test_a_hassil_call_runs_in_the_graph_with_no_model_call(monkeypatch):
-    registry._reset_for_tests()
     settings = Settings(_env_file=None, allow_actions=True, hassil_enabled=True)
     ctx = ToolContext(settings=settings, rest=FakeRest(), ws=None)
     monkeypatch.setattr(factory_mod, "build_llm", lambda s: ScriptedModel(responses=[]))
-    agent = factory_mod.build_agent(settings, ctx)
+    agent = factory_mod.build_agent(settings, ctx, TOOL_REGISTRY)
     call = {"entity_id": "script.ai_action_lights_on", "params": {"room": "bedroom"},
             "name": "Lights On"}
     cfg = {"configurable": {"thread_id": "t3", "gosling_hassil_call": call},
@@ -90,13 +86,11 @@ async def test_a_hassil_call_runs_in_the_graph_with_no_model_call(monkeypatch):
     assert tool_msgs[0].tool_call_id.startswith("hassil-")
     assert json.loads(tool_msgs[0].content)["status"] == "error"
     assert result["messages"][-1].response_metadata.get("templated_reply") is True
-    registry._reset_for_tests()
 
 
 def test_no_hassil_middleware_without_trigger_action(monkeypatch):
     from app.agent.middleware.hassil_middleware import HassilMiddleware
 
-    registry._reset_for_tests()
     settings = Settings(_env_file=None, allow_actions=True, hassil_enabled=True)
     ctx = ToolContext(settings=settings, rest=FakeRest(), ws=None)
     captured = {}
@@ -108,7 +102,6 @@ def test_no_hassil_middleware_without_trigger_action(monkeypatch):
 
     monkeypatch.setattr(factory_mod, "build_llm", lambda s: ScriptedModel(responses=[]))
     monkeypatch.setattr(factory_mod, "build_middleware", spy)
-    factory_mod.build_agent(settings, ctx, enabled={"get_entity_state"})
+    factory_mod.build_agent(settings, ctx, TOOL_REGISTRY, enabled={"get_entity_state"})
     kinds = [type(m) for m in captured["middleware"]]
     assert HassilMiddleware not in kinds
-    registry._reset_for_tests()

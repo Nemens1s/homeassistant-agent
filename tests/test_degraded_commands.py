@@ -12,8 +12,8 @@ from app.degraded.commands import (
 from app.degraded.tools import ToolRunner
 from app.health import ServiceHealth
 from app.memory.store import NoteStore
-from app.tools import registry
 from app.tools.context import ToolContext
+from tests.tool_registry import TOOL_REGISTRY
 
 STATES = [
     {"entity_id": "script.ai_action_lights_on", "state": "off",
@@ -56,19 +56,6 @@ class FakeRest:
         return []
 
 
-@pytest.fixture(autouse=True)
-def tools():
-    registry._reset_for_tests()
-    registry.load_all((
-        "app.tools.read.list_actions",
-        "app.tools.action.trigger_action",
-        "app.tools.memory.list_scheduled",
-        "app.tools.memory.cancel_scheduled",
-    ))
-    yield
-    registry._reset_for_tests()
-
-
 @pytest.fixture
 def store():
     s = NoteStore("")
@@ -79,7 +66,7 @@ def store():
 def _runner(rest, store=None, allow_actions=True):
     settings = Settings(_env_file=None, allow_actions=allow_actions)
     ctx = ToolContext(settings=settings, rest=rest, ws=None, notes=store)
-    return ToolRunner(ctx, None, "t1")
+    return ToolRunner(ctx, TOOL_REGISTRY, None, "t1")
 
 
 def test_parse_run_args():

@@ -1,8 +1,7 @@
-import pytest
 
 from app.config import Settings
-from app.tools import registry
 from app.tools.context import ToolContext
+from tests.tool_registry import TOOL_REGISTRY
 
 
 class FakeWS:
@@ -45,31 +44,20 @@ class FakeRest:
         return {"alias": "Night lights", "trigger": [{"platform": "sun"}], "action": []}
 
 
-@pytest.fixture(autouse=True)
-def load_tools():
-    registry._reset_for_tests()
-    registry.load_all((
-        "app.tools.read.get_areas",
-        "app.tools.read.get_automations",
-    ))
-    yield
-    registry._reset_for_tests()
-
-
 def _ctx(ws=None):
     return ToolContext(settings=Settings(_env_file=None), rest=FakeRest(), ws=ws)
 
 
 async def test_get_areas_names_only():
     """No args → just the room names (cheap, no device walk)."""
-    defn = registry.get("get_areas")
+    defn = TOOL_REGISTRY.get("get_areas")
     result = await defn.handler(defn.params_model(), _ctx(ws=FakeWS()))
     assert result.status == "ok"
     assert result.data == {"areas": ["Kitchen", "Bedroom"]}
 
 
 async def test_get_areas_full_topology_with_include_devices():
-    defn = registry.get("get_areas")
+    defn = TOOL_REGISTRY.get("get_areas")
     result = await defn.handler(defn.params_model(include_devices=True), _ctx(ws=FakeWS()))
     assert result.status == "ok"
     assert result.data["areas"]["Kitchen"] == ["Hue Bulb"]
@@ -78,14 +66,14 @@ async def test_get_areas_full_topology_with_include_devices():
 
 
 async def test_get_areas_without_ws():
-    defn = registry.get("get_areas")
+    defn = TOOL_REGISTRY.get("get_areas")
     result = await defn.handler(defn.params_model(), _ctx(ws=None))
     assert result.status == "error"
     assert result.error_code == "ws_unavailable"
 
 
 async def test_automations_list():
-    defn = registry.get("get_automations")
+    defn = TOOL_REGISTRY.get("get_automations")
     result = await defn.handler(defn.params_model(), _ctx())
     assert result.status == "ok"
     rows = result.data["rows"]
@@ -94,7 +82,7 @@ async def test_automations_list():
 
 
 async def test_automation_detail_fetches_config():
-    defn = registry.get("get_automations")
+    defn = TOOL_REGISTRY.get("get_automations")
     result = await defn.handler(
         defn.params_model(entity_id="automation.night_lights"), _ctx()
     )
@@ -103,7 +91,7 @@ async def test_automation_detail_fetches_config():
 
 
 async def test_automation_detail_yaml_defined():
-    defn = registry.get("get_automations")
+    defn = TOOL_REGISTRY.get("get_automations")
     result = await defn.handler(
         defn.params_model(entity_id="automation.yaml_one"), _ctx()
     )
@@ -112,7 +100,7 @@ async def test_automation_detail_yaml_defined():
 
 
 async def test_automation_detail_unknown():
-    defn = registry.get("get_automations")
+    defn = TOOL_REGISTRY.get("get_automations")
     result = await defn.handler(
         defn.params_model(entity_id="automation.nope"), _ctx()
     )

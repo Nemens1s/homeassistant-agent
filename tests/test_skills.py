@@ -4,8 +4,8 @@ import pytest
 
 from app.config import Settings
 from app.skills import list_skills, read_skill
-from app.tools import registry
 from app.tools.context import ToolContext
+from tests.tool_registry import TOOL_REGISTRY
 
 SKILL = """---
 name: test_skill
@@ -50,9 +50,7 @@ def test_frontmatter_survives_horizontal_rule_in_body(tmp_path):
 
 
 async def test_load_skill_tool(skills_dir):
-    registry._reset_for_tests()
-    registry.load_all(("app.tools.read.load_skill",))
-    defn = registry.get("load_skill")
+    defn = TOOL_REGISTRY.get("load_skill")
     ctx = ToolContext(settings=Settings(_env_file=None), rest=None, ws=None, skills_dir=skills_dir)
 
     ok = await defn.handler(defn.params_model(name="test_skill"), ctx)
@@ -63,7 +61,6 @@ async def test_load_skill_tool(skills_dir):
     assert missing.status == "error"
     assert missing.error_code == "skill_not_found"
     assert missing.data["available"] == ["test_skill"]
-    registry._reset_for_tests()
 
 
 def test_no_frontmatter_is_skipped(tmp_path):

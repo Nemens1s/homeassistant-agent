@@ -32,7 +32,6 @@ from app.agent.middleware.watched_entities import WatchedEntitiesContext
 from app.agent.llm import build_llm
 from app.agent.tool_router import select_tools
 from app.config import load_settings
-from app.tools import registry
 from app.tools.adapter import build_tools
 
 CASES_FILE = Path(__file__).parent / "cases.yaml"
@@ -226,7 +225,7 @@ def _tool_errors(trace: list[dict]) -> list[str]:
     return codes
 
 
-async def _agent_trace(settings, ctx, enabled, prompt: str) -> list[dict]:
+async def _agent_trace(settings, ctx, registry, enabled, prompt: str) -> list[dict]:
     """Run the full agent against real HA and capture every turn as a list of dicts.
     Pre-fetch and the action matcher are opted out (`fast_path: False`); the
     fast path is not built and no HassIL call is put in the config, so every
@@ -237,7 +236,7 @@ async def _agent_trace(settings, ctx, enabled, prompt: str) -> list[dict]:
       {"thinking": ..., "answer": "..."}  — final AI turn with text reply
       {"error": "..."}                    — agent raised an exception
     """
-    agent = build_agent(settings, ctx, enabled=enabled)
+    agent = build_agent(settings, ctx, registry, enabled=enabled)
     config = {
         "configurable": {"thread_id": f"eval-{time.monotonic_ns()}"},
         "recursion_limit": settings.recursion_limit,
@@ -348,17 +347,16 @@ async def main() -> int:
     verbose = args.verbose
     save_results = args.save_results or verbose
 
-    registry._reset_for_tests()
     settings = _eval_settings(settings)
     async with AsyncExitStack() as stack:
         built = await _open_tools(settings, stack)
-        return await _run_cases(settings, built.ctx, built.enabled, max_tier, verbose,
-                                save_results, args.case_delay, sampling_overrides)
+        return await _run_cases(settings, built.ctx, built.registry, built.enabled, max_tier,
+                                verbose, save_results, args.case_delay, sampling_overrides)
 
 
-async def _run_cases(settings, ctx, enabled, max_tier, verbose, save_results,
+async def _run_cases(settings, ctx, registry, enabled, max_tier, verbose, save_results,
                      case_delay, sampling_overrides) -> int:
-    tools = build_tools(ctx, max_tier=max_tier, enabled=enabled)
+    tools = build_tools(ctx, registry, max_tier=max_tier, enabled=enabled)
     llm = build_llm(settings)
     system = SystemMessage(build_system_prompt(settings, ctx.skills_dir, tool_names(tools)))
     output: dict = {
@@ -398,7 +396,7 @@ async def _run_cases(settings, ctx, enabled, max_tier, verbose, save_results,
         tool_errors: list[str] = []
         if verbose:
             start = time.monotonic()
-            trace = await _agent_trace(settings, ctx, enabled, case["prompt"])
+            trace = await _agent_trace(settings, ctx, registry, enabled, case["prompt"])
             duration = time.monotonic() - start
             lc_calls = next(
                 (entry["calls"] for entry in trace if "calls" in entry), []

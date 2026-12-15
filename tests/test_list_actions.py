@@ -1,6 +1,6 @@
 from app.config import Settings
-from app.tools import registry
 from app.tools.context import ToolContext
+from tests.tool_registry import TOOL_REGISTRY
 
 
 class FakeRest:
@@ -27,21 +27,15 @@ def _ctx():
 
 
 async def test_list_actions_includes_ai_scripts_and_automations():
-    registry._reset_for_tests()
-    registry.load_all(("app.tools.read.list_actions",))
-    defn = registry.get("list_actions")
+    defn = TOOL_REGISTRY.get("list_actions")
     result = await defn.handler(defn.params_model(), _ctx())
-    registry._reset_for_tests()
     ids = {r["entity_id"] for r in result.data["rows"]}
     assert ids == {"automation.ai_night_lights", "script.ai_action_lights_on"}
 
 
 async def test_list_actions_script_row_carries_params():
-    registry._reset_for_tests()
-    registry.load_all(("app.tools.read.list_actions",))
-    defn = registry.get("list_actions")
+    defn = TOOL_REGISTRY.get("list_actions")
     result = await defn.handler(defn.params_model(), _ctx())
-    registry._reset_for_tests()
     rows = {r["entity_id"]: r for r in result.data["rows"]}
     assert rows["script.ai_action_lights_on"]["params"]["properties"]["room"]["enum"] \
         == ["living_room"]

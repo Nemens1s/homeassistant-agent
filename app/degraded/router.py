@@ -45,8 +45,9 @@ def offline_message(llm_health) -> str:
 
 
 class CommandRouter:
-    def __init__(self, ctx, enabled, llm_health, fast_path=None, fp_health=None) -> None:
+    def __init__(self, ctx, tool_registry, enabled, llm_health, fast_path=None, fp_health=None) -> None:
         self._ctx = ctx
+        self._registry = tool_registry
         self._enabled = enabled
         self._llm_health = llm_health
         self._fast_path = fast_path
@@ -58,7 +59,7 @@ class CommandRouter:
 
     async def handle(self, text: str, thread_id: str) -> Reply | None:
         stripped = text.strip()
-        runner = ToolRunner(self._ctx, self._enabled, thread_id)
+        runner = ToolRunner(self._ctx, self._registry, self._enabled, thread_id)
         if stripped.startswith("/"):
             reply_text = await self._command(stripped, runner)
             return Reply(reply_text, "command", runner.calls)
@@ -71,7 +72,7 @@ class CommandRouter:
         """Run a HassIL match ChatTurn resolved, without the agent graph: the
         trigger_action call goes through the adapter (gate + audit), and the
         reply is the same confirmation sentence the other paths give."""
-        runner = ToolRunner(self._ctx, self._enabled, thread_id)
+        runner = ToolRunner(self._ctx, self._registry, self._enabled, thread_id)
         params = call.get("params") or {}
         envelope = await runner.run(
             "trigger_action", {"entity_id": call["entity_id"], "params": params},

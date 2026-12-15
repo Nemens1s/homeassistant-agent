@@ -1,6 +1,6 @@
 from app.config import Settings
-from app.tools import registry
 from app.tools.context import ToolContext
+from tests.tool_registry import TOOL_REGISTRY
 
 
 class FakeRest:
@@ -19,11 +19,8 @@ def _ctx():
 
 
 async def test_get_automations_lists_all_automations():
-    registry._reset_for_tests()
-    registry.load_all(("app.tools.read.get_automations",))
-    defn = registry.get("get_automations")
+    defn = TOOL_REGISTRY.get("get_automations")
     result = await defn.handler(defn.params_model(entity_id=""), _ctx())
-    registry._reset_for_tests()
     assert result.status == "ok"
     rows = {r["entity_id"]: r for r in result.data["rows"]}
     assert set(rows) == {"automation.ai_night_lights", "automation.morning"}

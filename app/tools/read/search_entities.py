@@ -6,7 +6,6 @@ from app.constants import WRITE_DOMAINS
 from app.tools.base import Tier, ToolDefinition, ToolResult, bound_rows, entity_domain
 from app.tools.helpers.entity_ids import ENTITY_ID_EXACT
 from app.tools.helpers.lookups import area_names, entity_area_ids
-from app.tools.registry import register
 from app.tools.context import ws_ready
 
 
@@ -146,16 +145,14 @@ async def handler(params: Params, ctx) -> ToolResult:
     return ToolResult.ok(envelope)
 
 
-register(
-    ToolDefinition(
-        name="search_entities",
-        description=(
-            "Search entities by a keyword in their name or entity_id when the exact entity_id is unknown. Returns state and area for each match. "
-            "Use when the user names a specific thing but you don't know its entity_id (e.g. 'zigbee bridge', 'sleeping helper', 'tapo'). "
-            "Not for whole-room overviews, automation lists, or battery questions — those have dedicated tools."
-        ),
-        params_model=Params,
-        tier=Tier.READ,
-        handler=handler,
-    )
+TOOL = ToolDefinition(
+    name="search_entities",
+    description=(
+        "Search entities by a keyword in their name or entity_id when the exact entity_id is unknown. Returns state and area for each match. "
+        "Use when the user names a specific thing but you don't know its entity_id (e.g. 'zigbee bridge', 'sleeping helper', 'tapo'). "
+        "Not for whole-room overviews, automation lists, or battery questions — those have dedicated tools."
+    ),
+    params_model=Params,
+    tier=Tier.READ,
+    handler=handler,
 )

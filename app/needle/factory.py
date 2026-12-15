@@ -7,14 +7,13 @@ import logging
 from app.constants import AI_AUTOMATION_PREFIX_ACTION, AI_SCRIPT_PREFIX_ACTION
 from app.needle.menu import MenuProvider
 from app.needle.remote_backend import RemoteNeedleBackend
-from app.tools import registry
 
 log = logging.getLogger("fast_path")
 
 _MENU_TTL_S = 60
 
 
-def build_fast_path_backend(cfg, rest, ctx):
+def build_fast_path_backend(cfg, rest, ctx, tool_registry):
     """Return (RemoteNeedleBackend, MenuProvider), or None when the fast path should not run.
 
     Disabled unless fast_path_enabled AND max_tier >= 2 (writes allowed). The
@@ -26,7 +25,7 @@ def build_fast_path_backend(cfg, rest, ctx):
     if not cfg.fast_path_url:
         log.warning("fast path enabled but fast_path_url is empty; fast path off")
         return None
-    if registry.get("trigger_action") is None:
+    if tool_registry.get("trigger_action") is None:
         log.warning("fast path enabled but trigger_action not registered; fast path off")
         return None
     backend = RemoteNeedleBackend(cfg.fast_path_url)

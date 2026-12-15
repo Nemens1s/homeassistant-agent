@@ -85,6 +85,7 @@ async def _start(app: FastAPI, cfg: Settings, stack: AsyncExitStack) -> None:
     tools = await startup.build_tools(run_cfg, clients, stack, notes=notes, language=lang.adapter)
     app.state.ctx = tools.ctx
     app.state.enabled_tools = tools.enabled
+    app.state.tool_registry = tools.registry
     health = startup.start_health(cfg, run_cfg, tools.fast_path, lang.adapter, stack)
     app.state.llm_health = health.llm
     app.state.fp_health = health.fast_path
@@ -99,7 +100,7 @@ async def _start(app: FastAPI, cfg: Settings, stack: AsyncExitStack) -> None:
         agent=agent, hassil=startup.build_hassil(run_cfg),
     )
     app.state.hassil = rt.hassil
-    app.state.router = CommandRouter(tools.ctx, tools.enabled, health.llm,
+    app.state.router = CommandRouter(tools.ctx, tools.registry, tools.enabled, health.llm,
                                      fast_path=tools.fast_path, fp_health=health.fast_path)
     startup.start_background_loops(stack, rt)
     app.state.event_listener = await startup.start_event_listener(

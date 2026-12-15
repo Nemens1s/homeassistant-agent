@@ -6,8 +6,8 @@ from pydantic import ValidationError
 from app.agent.run_scope import RunScope, use_scope
 from app.config import Settings
 from app.memory.store import NoteStore
-from app.tools import registry
 from app.tools.context import ToolContext
+from tests.tool_registry import TOOL_REGISTRY
 
 VACUUM = "vacuum.roborock_qrevo_s"
 MODULES = (
@@ -61,14 +61,6 @@ class FakeLang:
         return text
 
 
-@pytest.fixture(autouse=True)
-def load_tools():
-    registry._reset_for_tests()
-    registry.load_all(MODULES)
-    yield
-    registry._reset_for_tests()
-
-
 @pytest.fixture
 def store():
     s = NoteStore("")
@@ -86,7 +78,7 @@ def _ctx(store, rest=None, lang=None, **overrides):
 
 
 async def _call(name, ctx, **args):
-    defn = registry.get(name)
+    defn = TOOL_REGISTRY.get(name)
     return await defn.handler(defn.params_model(**args), ctx)
 
 
@@ -151,7 +143,7 @@ async def test_instruction_is_stored_in_english_with_original(store):
 
 
 async def test_event_note_schema_lists_watched_entities(store):
-    defn = registry.get("schedule_on_state_change")
+    defn = TOOL_REGISTRY.get("schedule_on_state_change")
     model = defn.dynamic_params(_ctx(store))
     model(entity_id=VACUUM, to_state="any", instruction="x")
     with pytest.raises(ValidationError):
@@ -220,7 +212,7 @@ async def test_list_and_cancel(store):
 
 async def test_memory_tools_are_read_tier():
     for name in ("schedule_on_state_change", "schedule_at_time", "list_scheduled", "cancel_scheduled"):
-        assert int(registry.get(name).tier) == 1
+        assert int(TOOL_REGISTRY.get(name).tier) == 1
 
 
 def _status_ctx(store):
@@ -263,7 +255,7 @@ async def test_entity_without_options_keeps_state_as_given(store):
 
 def test_schedule_tools_do_not_ask_for_tags():
     for name in ("schedule_on_state_change", "schedule_at_time"):
-        assert "tags" not in registry.get(name).params_model.model_fields, name
+        assert "tags" not in TOOL_REGISTRY.get(name).params_model.model_fields, name
 
 
 @pytest.mark.parametrize("name, args", [
@@ -357,7 +349,7 @@ async def test_list_scheduled_shows_action_and_reminder(store):
 
 
 def test_to_state_is_required():
-    model = registry.get("schedule_on_state_change").params_model
+    model = TOOL_REGISTRY.get("schedule_on_state_change").params_model
     with pytest.raises(ValidationError):
         model(entity_id=VACUUM, instruction="x", action_entity_id="script.ai_action_stop_vacuum")
 

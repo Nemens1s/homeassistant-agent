@@ -1,8 +1,7 @@
-import pytest
 
 from app.config import Settings
-from app.tools import registry
 from app.tools.context import ToolContext
+from tests.tool_registry import TOOL_REGISTRY
 
 STATES = [
     {"entity_id": "person.alice", "state": "home",
@@ -31,14 +30,6 @@ class FakeRest:
         return self._states
 
 
-@pytest.fixture(autouse=True)
-def load_tools():
-    registry._reset_for_tests()
-    registry.load_all(("app.tools.read.get_person_locations",))
-    yield
-    registry._reset_for_tests()
-
-
 def _ctx(states=None, name_map=None, exclude=None):
     settings = Settings(
         _env_file=None,
@@ -49,7 +40,7 @@ def _ctx(states=None, name_map=None, exclude=None):
 
 
 def _defn():
-    return registry.get("get_person_locations")
+    return TOOL_REGISTRY.get("get_person_locations")
 
 
 async def test_returns_only_person_entities():

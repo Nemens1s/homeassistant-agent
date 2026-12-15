@@ -2,8 +2,8 @@ import pytest
 import httpx
 
 from app.config import Settings
-from app.tools import registry
 from app.tools.context import ToolContext
+from tests.tool_registry import TOOL_REGISTRY
 
 _FORECAST = []
 for _hour in range(24):
@@ -66,22 +66,12 @@ class FakeWS:
         return self.registries[msg_type]
 
 
-@pytest.fixture(autouse=True)
-def load_tools():
-    registry._reset_for_tests()
-    registry.load_all(
-        ("app.tools.read.get_entity_state", "app.tools.read.list_entities")
-    )
-    yield
-    registry._reset_for_tests()
-
-
 def _ctx(ws=None):
     return ToolContext(settings=Settings(_env_file=None), rest=FakeRest(), ws=ws)
 
 
 async def test_get_entity_state():
-    defn = registry.get("get_entity_state")
+    defn = TOOL_REGISTRY.get("get_entity_state")
     result = await defn.handler(defn.params_model(entity_id="light.kitchen"), _ctx())
     assert result.status == "ok"
     assert result.data["state"] == "on"
@@ -92,7 +82,7 @@ async def test_get_entity_state():
 
 
 async def test_get_entity_state_caps_weather_attributes():
-    defn = registry.get("get_entity_state")
+    defn = TOOL_REGISTRY.get("get_entity_state")
     result = await defn.handler(defn.params_model(entity_id="weather.home"), _ctx())
     attributes = result.data["attributes"]
     assert result.data["attributes_truncated"] is True
@@ -113,7 +103,7 @@ def test_cap_drops_attributes_past_twelve():
 
 
 async def test_list_entities_domain_filter():
-    defn = registry.get("list_entities")
+    defn = TOOL_REGISTRY.get("list_entities")
     result = await defn.handler(defn.params_model(domain="light"), _ctx())
     assert result.status == "ok"
     ids = [r["entity_id"] for r in result.data["rows"]]
@@ -122,7 +112,7 @@ async def test_list_entities_domain_filter():
 
 
 async def test_list_entities_state_filter():
-    defn = registry.get("list_entities")
+    defn = TOOL_REGISTRY.get("list_entities")
     result = await defn.handler(defn.params_model(state="on"), _ctx())
     assert result.status == "ok"
     ids = [r["entity_id"] for r in result.data["rows"]]
@@ -131,7 +121,7 @@ async def test_list_entities_state_filter():
 
 
 async def test_list_entities_state_and_domain_filter():
-    defn = registry.get("list_entities")
+    defn = TOOL_REGISTRY.get("list_entities")
     result = await defn.handler(defn.params_model(domain="light", state="off"), _ctx())
     assert result.status == "ok"
     ids = [r["entity_id"] for r in result.data["rows"]]
@@ -140,7 +130,7 @@ async def test_list_entities_state_and_domain_filter():
 
 async def test_list_entities_device_filter():
     """device filter returns only non-diagnostic entities for the matched device."""
-    defn = registry.get("list_entities")
+    defn = TOOL_REGISTRY.get("list_entities")
     result = await defn.handler(defn.params_model(device="Hue Bulb"), _ctx(ws=FakeWS()))
     assert result.status == "ok"
     ids = [r["entity_id"] for r in result.data["rows"]]
@@ -150,14 +140,14 @@ async def test_list_entities_device_filter():
 
 async def test_list_entities_device_substring_match():
     """device is matched by case-insensitive substring."""
-    defn = registry.get("list_entities")
+    defn = TOOL_REGISTRY.get("list_entities")
     result = await defn.handler(defn.params_model(device="hue"), _ctx(ws=FakeWS()))
     assert result.status == "ok"
     assert result.data["rows"][0]["entity_id"] == "light.kitchen"
 
 
 async def test_list_entities_device_not_found():
-    defn = registry.get("list_entities")
+    defn = TOOL_REGISTRY.get("list_entities")
     result = await defn.handler(defn.params_model(device="Nonexistent"), _ctx(ws=FakeWS()))
     assert result.status == "error"
     assert result.error_code == "device_not_found"
@@ -165,7 +155,7 @@ async def test_list_entities_device_not_found():
 
 
 async def test_list_entities_device_without_ws():
-    defn = registry.get("list_entities")
+    defn = TOOL_REGISTRY.get("list_entities")
     result = await defn.handler(defn.params_model(device="Hue Bulb"), _ctx(ws=None))
     assert result.status == "error"
     assert result.error_code == "ws_unavailable"
@@ -173,7 +163,7 @@ async def test_list_entities_device_without_ws():
 
 async def test_list_entities_device_and_domain_combined():
     """domain filter still applies on top of device filter."""
-    defn = registry.get("list_entities")
+    defn = TOOL_REGISTRY.get("list_entities")
     result = await defn.handler(defn.params_model(device="Hue Bulb", domain="sensor"), _ctx(ws=FakeWS()))
     assert result.status == "ok"
     assert result.data["rows"] == []
@@ -182,7 +172,7 @@ async def test_list_entities_device_and_domain_combined():
 async def test_list_entities_area_filter():
     """area filter returns entities in that room (via device or direct area_id),
     excluding diagnostic entities."""
-    defn = registry.get("list_entities")
+    defn = TOOL_REGISTRY.get("list_entities")
     result = await defn.handler(defn.params_model(area="Kitchen"), _ctx(ws=FakeWS()))
     assert result.status == "ok"
     ids = [r["entity_id"] for r in result.data["rows"]]
@@ -192,7 +182,7 @@ async def test_list_entities_area_filter():
 
 
 async def test_list_entities_area_case_insensitive():
-    defn = registry.get("list_entities")
+    defn = TOOL_REGISTRY.get("list_entities")
     result = await defn.handler(defn.params_model(area="kitchen"), _ctx(ws=FakeWS()))
     assert result.status == "ok"
     assert result.data["rows"][0]["entity_id"] == "light.kitchen"
@@ -200,14 +190,14 @@ async def test_list_entities_area_case_insensitive():
 
 async def test_list_entities_area_and_domain_combined():
     """domain filter still applies on top of area filter."""
-    defn = registry.get("list_entities")
+    defn = TOOL_REGISTRY.get("list_entities")
     result = await defn.handler(defn.params_model(area="Kitchen", domain="sensor"), _ctx(ws=FakeWS()))
     assert result.status == "ok"
     assert result.data["rows"] == []
 
 
 async def test_list_entities_area_not_found():
-    defn = registry.get("list_entities")
+    defn = TOOL_REGISTRY.get("list_entities")
     result = await defn.handler(defn.params_model(area="Nowhere"), _ctx(ws=FakeWS()))
     assert result.status == "error"
     assert result.error_code == "area_not_found"
@@ -215,7 +205,7 @@ async def test_list_entities_area_not_found():
 
 
 async def test_list_entities_area_without_ws():
-    defn = registry.get("list_entities")
+    defn = TOOL_REGISTRY.get("list_entities")
     result = await defn.handler(defn.params_model(area="Kitchen"), _ctx(ws=None))
     assert result.status == "error"
     assert result.error_code == "ws_unavailable"
@@ -230,7 +220,7 @@ async def test_get_entity_state_propagates_http_error():
                 response=httpx.Response(404),
             )
 
-    defn = registry.get("get_entity_state")
+    defn = TOOL_REGISTRY.get("get_entity_state")
     ctx = ToolContext(settings=Settings(_env_file=None), rest=Raising404Rest(), ws=None)
     with pytest.raises(httpx.HTTPStatusError):
         await defn.handler(defn.params_model(entity_id="light.nope"), ctx)
@@ -238,14 +228,14 @@ async def test_get_entity_state_propagates_http_error():
 
 async def test_list_entities_rejects_unknown_domain_enum():
     """domain is a constrained enum — an invented value fails validation."""
-    defn = registry.get("list_entities")
+    defn = TOOL_REGISTRY.get("list_entities")
     with pytest.raises(Exception):
         defn.params_model(domain="not_a_real_domain")
 
 
 async def test_list_entities_domain_enum_exposed_in_schema():
     """The LLM must see the allowed domains as a JSON-schema enum, not a free string."""
-    defn = registry.get("list_entities")
+    defn = TOOL_REGISTRY.get("list_entities")
     schema = defn.params_model.model_json_schema()
     domain_field = schema["properties"]["domain"]
     dumped = str(domain_field) + str(schema.get("$defs", ""))

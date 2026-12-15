@@ -6,8 +6,8 @@ from langchain_core.messages import AIMessage, HumanMessage, RemoveMessage, Tool
 from app.agent import factory as factory_mod
 from app.agent.middleware.history_cap_middleware import history_removals
 from app.config import Settings
-from app.tools import registry
 from app.tools.context import ToolContext
+from tests.tool_registry import TOOL_REGISTRY
 
 
 def _msgs(*specs) -> list:
@@ -69,12 +69,11 @@ class FakeRest:
 
 
 def _capped_agent(monkeypatch, responses, cap):
-    registry._reset_for_tests()
     settings = Settings(_env_file=None, allow_actions=False, max_history_messages=cap,
                         enable_tool_subsetting=False)
     ctx = ToolContext(settings=settings, rest=FakeRest(), ws=None)
     monkeypatch.setattr(factory_mod, "build_llm", lambda s: ScriptedModel(responses=responses))
-    return factory_mod.build_agent(settings, ctx)
+    return factory_mod.build_agent(settings, ctx, TOOL_REGISTRY)
 
 
 async def test_history_capped_across_turns(monkeypatch):
@@ -92,4 +91,3 @@ async def test_history_capped_across_turns(monkeypatch):
     contents = [m.content for m in messages]
     assert "q1" not in contents
     assert messages[-1].content == "a4"
-    registry._reset_for_tests()

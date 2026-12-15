@@ -7,7 +7,6 @@ from pydantic import BaseModel, Field
 
 from app.tools.base import Tier, ToolDefinition, ToolResult
 from app.tools.helpers.lookups import device_name
-from app.tools.registry import register
 from app.tools.context import ws_ready
 
 
@@ -53,17 +52,15 @@ async def handler(params: Params, ctx) -> ToolResult:
     return ToolResult.ok({"areas": out, "unassigned": unassigned})
 
 
-register(
-    ToolDefinition(
-        name="get_areas",
-        description=(
-            "Room/area STRUCTURE only — no HA entity_ids, no live states. "
-            "No args → all room names. include_devices=true → the whole-home map "
-            "(every room with its hardware device names). "
-            "For the devices in ONE specific room, use list_devices(area=...) instead."
-        ),
-        params_model=Params,
-        tier=Tier.READ,
-        handler=handler,
-    )
+TOOL = ToolDefinition(
+    name="get_areas",
+    description=(
+        "Room/area STRUCTURE only — no HA entity_ids, no live states. "
+        "No args → all room names. include_devices=true → the whole-home map "
+        "(every room with its hardware device names). "
+        "For the devices in ONE specific room, use list_devices(area=...) instead."
+    ),
+    params_model=Params,
+    tier=Tier.READ,
+    handler=handler,
 )

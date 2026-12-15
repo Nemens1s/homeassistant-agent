@@ -1,7 +1,7 @@
 """Availability probes for helper tools that depend on an entity existing in
 this home (vacuum, battery, weather, person). Not a tool module — registers
 nothing. Each probe is cheap (one REST list or one cached WS registry read)
-and is called once at startup by registry.resolve_enabled.
+and is called at startup by ToolRegistry.resolve_enabled.
 """
 
 from __future__ import annotations

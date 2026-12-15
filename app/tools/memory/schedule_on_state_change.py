@@ -11,7 +11,6 @@ from app.tools.helpers.notes import (
     task_kind,
     validated_action,
 )
-from app.tools.registry import register
 
 _ENTITY_HELP = "The watched entity whose state change triggers the task."
 
@@ -178,19 +177,17 @@ async def handler(params: Params, ctx) -> ToolResult:
     })
 
 
-register(
-    ToolDefinition(
-        name="schedule_on_state_change",
-        description=(
-            "Make the house react LATER, when a device changes state - use this instead of "
-            "an automation. E.g. 'once the vacuum starts, stop it' -> entity_id=the vacuum, "
-            "to_state='cleaning', action_entity_id=the stop action from list_actions. Put "
-            "anything to tell the user in reminder. Do not act now. For a clock time use "
-            "schedule_at_time."
-        ),
-        params_model=Params,
-        tier=Tier.READ,
-        handler=handler,
-        dynamic_params=dynamic_params,
-    )
+TOOL = ToolDefinition(
+    name="schedule_on_state_change",
+    description=(
+        "Make the house react LATER, when a device changes state - use this instead of "
+        "an automation. E.g. 'once the vacuum starts, stop it' -> entity_id=the vacuum, "
+        "to_state='cleaning', action_entity_id=the stop action from list_actions. Put "
+        "anything to tell the user in reminder. Do not act now. For a clock time use "
+        "schedule_at_time."
+    ),
+    params_model=Params,
+    tier=Tier.READ,
+    handler=handler,
+    dynamic_params=dynamic_params,
 )

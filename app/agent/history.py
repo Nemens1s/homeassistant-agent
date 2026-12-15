@@ -15,6 +15,7 @@ import logging
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from app.telemetry.thinking import split_thinking
+from app.tools.base import Tier
 
 log = logging.getLogger("agent.history")
 
@@ -68,15 +69,12 @@ async def close_stopped_turn(agent, thread_id: str) -> None:
         log.warning("could not close stopped turn for thread %s", thread_id, exc_info=True)
 
 
-def _is_action_tool(name: str | None) -> bool:
-    from app.tools import registry
-    from app.tools.base import Tier
-
-    definition = registry.get(name or "")
+def _is_action_tool(name: str | None, tool_registry) -> bool:
+    definition = tool_registry.get(name or "")
     return definition is not None and definition.tier >= Tier.ACTION
 
 
-async def ran_action_this_turn(agent, thread_id: str) -> bool:
+async def ran_action_this_turn(agent, thread_id: str, tool_registry) -> bool:
     """True when an ACTION-tier tool (trigger_action, notify_user) already
     ran since the thread's last user message — so the router must not run
     the same text again after the LLM died mid-turn. Best-effort; never
@@ -88,7 +86,7 @@ async def ran_action_this_turn(agent, thread_id: str) -> bool:
         for message in reversed(messages):
             if isinstance(message, HumanMessage):
                 return False
-            if isinstance(message, ToolMessage) and _is_action_tool(message.name):
+            if isinstance(message, ToolMessage) and _is_action_tool(message.name, tool_registry):
                 return True
     except Exception:
         log.warning("could not inspect the current turn of thread %s", thread_id, exc_info=True)

@@ -1,8 +1,7 @@
-import pytest
 
 from app.config import Settings
-from app.tools import registry
 from app.tools.context import ToolContext
+from tests.tool_registry import TOOL_REGISTRY
 
 STATES = [
     {"entity_id": "sensor.sofija_iphone_battery", "state": "82",
@@ -24,21 +23,13 @@ class FakeRest:
         return self._states
 
 
-@pytest.fixture(autouse=True)
-def load_tools():
-    registry._reset_for_tests()
-    registry.load_all(("app.tools.read.get_battery_status",))
-    yield
-    registry._reset_for_tests()
-
-
 def _ctx(states=None, name_map=None):
     settings = Settings(_env_file=None, person_name_map=name_map or [])
     return ToolContext(settings=settings, rest=FakeRest(states), ws=None)
 
 
 def _defn():
-    return registry.get("get_battery_status")
+    return TOOL_REGISTRY.get("get_battery_status")
 
 
 async def test_returns_only_battery_entities():

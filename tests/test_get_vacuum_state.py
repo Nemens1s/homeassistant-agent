@@ -1,9 +1,8 @@
-import pytest
 import httpx
 
 from app.config import Settings
-from app.tools import registry
 from app.tools.context import ToolContext
+from tests.tool_registry import TOOL_REGISTRY
 
 
 def _state(entity_id, state, friendly_name=""):
@@ -45,14 +44,6 @@ class FakeRest:
         return self._states[entity_id]
 
 
-@pytest.fixture(autouse=True)
-def load_tools():
-    registry._reset_for_tests()
-    registry.load_all(("app.tools.read.get_vacuum_state",))
-    yield
-    registry._reset_for_tests()
-
-
 def _ctx(vacuum_state="docked", room_state="", ws=None):
     if ws is None:
         ws = WS(_ENTITIES)
@@ -70,7 +61,7 @@ def _ctx_with_states(states):
 
 
 def _defn():
-    return registry.get("get_vacuum_state")
+    return TOOL_REGISTRY.get("get_vacuum_state")
 
 
 async def test_returns_vacuum_state_when_docked():

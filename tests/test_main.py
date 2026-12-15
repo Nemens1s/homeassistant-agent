@@ -89,7 +89,7 @@ def test_hidden_command_chips_stay_hidden():
 def test_lifespan_wires_audit_and_write_domains(monkeypatch, tmp_path):
     captured = {}
 
-    def fake_build_agent(settings, ctx, checkpointer=None, fast_path=None, telemetry=None, enabled=None, fast_path_health=None):
+    def fake_build_agent(settings, ctx, registry, checkpointer=None, fast_path=None, telemetry=None, enabled=None, fast_path_health=None):
         captured["audit"] = ctx.audit
         captured["rest"] = ctx.rest
         class A:
@@ -113,7 +113,7 @@ def test_lifespan_wires_durable_checkpointer(monkeypatch, tmp_path):
 
     captured = {}
 
-    def fake_build_agent(settings, ctx, checkpointer=None, fast_path=None, telemetry=None, enabled=None, fast_path_health=None):
+    def fake_build_agent(settings, ctx, registry, checkpointer=None, fast_path=None, telemetry=None, enabled=None, fast_path_health=None):
         captured["checkpointer"] = checkpointer
         class A:
             async def ainvoke(self, *a, **k):
@@ -230,12 +230,9 @@ async def test_teardown_survives_a_failing_close(monkeypatch):
 
 
 def test_lifespan_builds_fast_path_when_fast_path_enabled(monkeypatch):
-    from app.tools import registry
-
-    registry._reset_for_tests()
     captured = {}
 
-    def fake_build_agent(settings, ctx, checkpointer=None, fast_path=None, telemetry=None, enabled=None, fast_path_health=None):
+    def fake_build_agent(settings, ctx, registry, checkpointer=None, fast_path=None, telemetry=None, enabled=None, fast_path_health=None):
         captured["fast_path"] = fast_path
         class A:
             async def ainvoke(self, *a, **k):
@@ -251,7 +248,6 @@ def test_lifespan_builds_fast_path_when_fast_path_enabled(monkeypatch):
     with TestClient(app):
         pass
     assert captured["fast_path"] is not None
-    registry._reset_for_tests()
 
 
 def test_websocket_client_kept_when_ha_is_down():

@@ -57,7 +57,8 @@ def _install_fake_steps(monkeypatch, log):
 
     async def build_tools(run_cfg, clients, stack, notes=None, language=None):
         log.append("enter tools")
-        return SimpleNamespace(ctx=SimpleNamespace(action_menu=None), enabled=[], fast_path=None)
+        return SimpleNamespace(ctx=SimpleNamespace(action_menu=None), registry=None,
+                               enabled=[], fast_path=None)
 
     def start_health(cfg, run_cfg, fast_path, language, stack):
         _record(stack, log, "health")
@@ -145,14 +146,14 @@ class FakeBackend:
 def test_build_tools_closes_the_fast_path_backend_on_teardown(monkeypatch):
     backend = FakeBackend()
 
-    async def resolve_enabled(ctx):
-        return []
+    class EmptyRegistry:
+        async def resolve_enabled(self, ctx):
+            return []
 
-    monkeypatch.setattr(startup.registry, "load_all", lambda: None)
-    monkeypatch.setattr(startup.registry, "resolve_enabled", resolve_enabled)
+    monkeypatch.setattr(startup, "load_registry", EmptyRegistry)
     monkeypatch.setattr(startup, "every_action_menu", lambda rest, ws, notify: None)
     monkeypatch.setattr(startup, "build_fast_path_backend",
-                        lambda cfg, rest, ctx: (backend, object()))
+                        lambda cfg, rest, ctx, registry: (backend, object()))
     clients = startup.HaClients(rest=object(), ws=None, audit=object())
 
     async def run():

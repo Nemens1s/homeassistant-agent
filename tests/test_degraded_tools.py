@@ -1,9 +1,8 @@
-import pytest
 
 from app.config import Settings
 from app.degraded.tools import ToolRunner
-from app.tools import registry
 from app.tools.context import ToolContext
+from tests.tool_registry import TOOL_REGISTRY
 
 
 class FakeRest:
@@ -21,18 +20,10 @@ class FakeRest:
         return []
 
 
-@pytest.fixture(autouse=True)
-def tools():
-    registry._reset_for_tests()
-    registry.load_all(("app.tools.action.trigger_action",))
-    yield
-    registry._reset_for_tests()
-
-
 def _runner(rest, enabled=None, allow_actions=True):
     settings = Settings(_env_file=None, allow_actions=allow_actions)
     ctx = ToolContext(settings=settings, rest=rest, ws=None)
-    return ToolRunner(ctx, enabled, "t1")
+    return ToolRunner(ctx, TOOL_REGISTRY, enabled, "t1")
 
 
 async def test_run_goes_through_adapter_and_records_call():

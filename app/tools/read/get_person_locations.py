@@ -3,7 +3,6 @@ from pydantic import BaseModel
 from app.tools.base import Tier, ToolDefinition, ToolResult
 from app.tools.helpers.people import resolve_name
 from app.tools.helpers.probes import any_entity
-from app.tools.registry import register
 
 
 class Params(BaseModel):
@@ -41,17 +40,15 @@ async def _has_person(ctx) -> bool:
     return await any_entity(ctx, prefix="person.")
 
 
-register(
-    ToolDefinition(
-        name="get_person_locations",
-        description=(
-            "Get the home/away state of all household members. "
-            "Use for any question about who is home, who is away, or where a specific person is. "
-            "Each row includes 'aliases' when the person is also known by other names."
-        ),
-        params_model=Params,
-        tier=Tier.READ,
-        handler=handler,
-        available=_has_person,
-    )
+TOOL = ToolDefinition(
+    name="get_person_locations",
+    description=(
+        "Get the home/away state of all household members. "
+        "Use for any question about who is home, who is away, or where a specific person is. "
+        "Each row includes 'aliases' when the person is also known by other names."
+    ),
+    params_model=Params,
+    tier=Tier.READ,
+    handler=handler,
+    available=_has_person,
 )
