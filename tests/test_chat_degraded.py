@@ -7,6 +7,7 @@ from langchain_core.messages import AIMessage, AIMessageChunk
 from app.config import Settings
 from app.degraded import Reply
 from app.main import create_app
+from tests.tool_registry import TOOL_REGISTRY
 
 
 def _settings():
@@ -143,7 +144,7 @@ def _down_with_hassil(client, mt, rest=None):
     _stop_probes(client)
     if rest is not None:
         ctx = ToolContext(settings=client.app.state.settings, rest=rest, ws=None)
-        client.app.state.router = CommandRouter(ctx, None, client.app.state.llm_health)
+        client.app.state.router = CommandRouter(ctx, TOOL_REGISTRY, None, client.app.state.llm_health)
     client.app.state.agent = FailingAgent()
     client.app.state.language = _adapter(mt)
     client.app.state.hassil = _matcher()

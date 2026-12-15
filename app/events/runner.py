@@ -22,7 +22,6 @@ from langgraph.errors import GraphRecursionError
 
 from app.agent.history import close_stopped_turn, latest_human
 from app.agent.run_scope import scope_configurable
-from app.tools import registry
 from app.tools.adapter import LoopGuard, to_structured_tool
 from app.tools.helpers.confirmations import confirmation_of, display_action_name
 
@@ -66,10 +65,11 @@ def build_event_message(trigger: Trigger, notes: list) -> str:
 
 
 class EventRunner:
-    def __init__(self, get_agent: Callable[[], Any], settings, ctx) -> None:
+    def __init__(self, get_agent: Callable[[], Any], settings, ctx, tool_registry) -> None:
         self._get_agent = get_agent
         self._settings = settings
         self._ctx = ctx
+        self._registry = tool_registry
         self._lock = asyncio.Lock()
 
     async def run(self, trigger: Trigger, notes: list) -> None:
@@ -108,8 +108,8 @@ class EventRunner:
 
     async def _run_direct(self, note) -> None:
         guard = LoopGuard()
-        trigger_tool = to_structured_tool(registry.get("trigger_action"), self._ctx, guard)
-        notify_tool = to_structured_tool(registry.get("notify_user"), self._ctx, guard)
+        trigger_tool = to_structured_tool(self._registry.get("trigger_action"), self._ctx, guard)
+        notify_tool = to_structured_tool(self._registry.get("notify_user"), self._ctx, guard)
         config = self._config(note)
 
         sentences = []

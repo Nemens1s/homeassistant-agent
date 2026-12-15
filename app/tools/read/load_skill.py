@@ -4,7 +4,6 @@ from pydantic import BaseModel, Field, create_model
 
 from app.skills import list_skills, read_skill
 from app.tools.base import Tier, ToolDefinition, ToolResult
-from app.tools.registry import register
 
 
 class Params(BaseModel):
@@ -48,14 +47,12 @@ async def handler(params: Params, ctx) -> ToolResult:
     return ToolResult.ok({"skill": params.name, "content": body})
 
 
-register(
-    ToolDefinition(
-        name="load_skill",
-        description="Load a troubleshooting playbook by exact name. Use ONLY when diagnosing a problem (automation didn't fire, device stopped responding). Use the exact name from the enum — do not guess; if the enum is empty, list the available playbooks first.",
-        params_model=Params,
-        tier=Tier.READ,
-        handler=handler,
-        dynamic_params=_params_from_ctx,
-        available=available,
-    )
+TOOL = ToolDefinition(
+    name="load_skill",
+    description="Load a troubleshooting playbook by exact name. Use ONLY when diagnosing a problem (automation didn't fire, device stopped responding). Use the exact name from the enum — do not guess; if the enum is empty, list the available playbooks first.",
+    params_model=Params,
+    tier=Tier.READ,
+    handler=handler,
+    dynamic_params=_params_from_ctx,
+    available=available,
 )

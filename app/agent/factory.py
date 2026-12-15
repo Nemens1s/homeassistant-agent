@@ -23,9 +23,9 @@ from app.constants import AI_AUTOMATION_PREFIX_ACTION, AI_SCRIPT_PREFIX_ACTION
 from app.needle.menu import every_action_menu
 from app.skills import list_skills
 from app.telemetry.snapshots import register_prompt, register_toolset
-from app.tools import registry
 from app.tools.adapter import LoopGuard, build_tools
 from app.tools.context import ToolContext
+from app.tools.registry import ToolRegistry
 
 log = logging.getLogger("agent.factory")
 
@@ -236,7 +236,7 @@ def history_budget(settings: Settings, base_prompt: str, tools) -> int:
 
 
 def build_agent(
-    settings: Settings, ctx: ToolContext, checkpointer=None, fast_path=None,
+    settings: Settings, ctx: ToolContext, registry: ToolRegistry, checkpointer=None, fast_path=None,
     telemetry=None, enabled=None, fast_path_health=None,
 ):
     """Build the agent.
@@ -247,15 +247,14 @@ def build_agent(
             None) receives the prompt and toolset snapshots of this build and
             the fast path's menu snapshots.
         enabled: Optional set of tool names to offer (see
-            ``registry.resolve_enabled``). ``None`` builds every tool allowed
+            ``ToolRegistry.resolve_enabled``). ``None`` builds every tool allowed
             by tier, which is the current behaviour.
         fast_path_health: ServiceHealth of the fast-path service; the
             middleware skips classification while it is down.
     """
-    registry.load_all()
     llm = build_llm(settings)
     guard = LoopGuard()
-    tools = build_tools(ctx, settings.max_tier, guard=guard, enabled=enabled)
+    tools = build_tools(ctx, registry, settings.max_tier, guard=guard, enabled=enabled)
     base_prompt = build_system_prompt(settings, ctx.skills_dir, tool_names(tools))
     budget = history_budget(settings, base_prompt, tools)
 

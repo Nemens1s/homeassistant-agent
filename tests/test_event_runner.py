@@ -8,8 +8,8 @@ from app.agent.run_scope import LANGUAGE_KEY, SUPPRESS_NOTIFY_KEY
 from app.config import Settings
 from app.events.runner import EVENTS_THREAD_ID, EventRunner, Trigger, build_event_message
 from app.memory.store import NoteStore
-from app.tools import registry
 from app.tools.context import ToolContext
+from tests.tool_registry import TOOL_REGISTRY
 
 VACUUM = "vacuum.roborock_qrevo_s"
 STOP = "script.ai_action_stop_vacuum"
@@ -48,14 +48,6 @@ class RecordingAgent:
         return {"messages": self.messages}
 
 
-@pytest.fixture(autouse=True)
-def tools():
-    registry._reset_for_tests()
-    registry.load_all(("app.tools.action.trigger_action", "app.tools.action.notify_user"))
-    yield
-    registry._reset_for_tests()
-
-
 @pytest.fixture
 def store():
     s = NoteStore("")
@@ -83,7 +75,7 @@ def _runner(store, rest, agent=None, **overrides):
     settings = Settings(_env_file=None, **values)
     ctx = ToolContext(settings=settings, rest=rest, ws=None, notes=store)
     agent = agent or RecordingAgent()
-    return EventRunner(lambda: agent, settings, ctx), agent
+    return EventRunner(lambda: agent, settings, ctx, TOOL_REGISTRY), agent
 
 
 def _outcome(store, note_id):

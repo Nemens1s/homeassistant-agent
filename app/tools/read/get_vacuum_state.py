@@ -4,7 +4,6 @@ from pydantic import BaseModel
 from app.constants import UNAVAILABLE_STATES
 from app.tools.base import Tier, ToolDefinition, ToolResult
 from app.tools.helpers.probes import find_vacuum, room_sensor_for
-from app.tools.registry import register
 
 
 class Params(BaseModel):
@@ -39,17 +38,15 @@ async def _has_vacuum(ctx) -> bool:
     return await find_vacuum(ctx) is not None
 
 
-register(
-    ToolDefinition(
-        name="get_vacuum_state",
-        description=(
-            "Get the robot vacuum's CURRENT state and room. "
-            "Use only for present-tense questions: is it cleaning right now, where is it, has it just docked. "
-            "For historical questions ('did it run yesterday?', 'when did it last clean?'), use get_history instead."
-        ),
-        params_model=Params,
-        tier=Tier.READ,
-        handler=handler,
-        available=_has_vacuum,
-    )
+TOOL = ToolDefinition(
+    name="get_vacuum_state",
+    description=(
+        "Get the robot vacuum's CURRENT state and room. "
+        "Use only for present-tense questions: is it cleaning right now, where is it, has it just docked. "
+        "For historical questions ('did it run yesterday?', 'when did it last clean?'), use get_history instead."
+    ),
+    params_model=Params,
+    tier=Tier.READ,
+    handler=handler,
+    available=_has_vacuum,
 )

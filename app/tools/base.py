@@ -46,7 +46,7 @@ class ToolResult:
         return json.dumps(out, separators=(",", ":"), default=str)
 
 
-@dataclass(slots=True)
+@dataclass(frozen=True, slots=True)
 class ToolDefinition:
     """One tool. name: snake_case id the LLM calls. description: what the
     LLM sees (keep under ~400 chars). handler: async (params, ctx) -> ToolResult.

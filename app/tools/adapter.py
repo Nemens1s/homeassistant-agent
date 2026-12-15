@@ -18,9 +18,9 @@ from pydantic import ValidationError
 
 from app.agent.run_scope import scope_from_config, use_scope
 from app.constants import UNAVAILABLE_STATES
-from app.tools import registry
 from app.tools.base import ToolDefinition, ToolResult, entity_domain
 from app.tools.context import ToolContext
+from app.tools.registry import ToolRegistry
 
 log = logging.getLogger("agent.tools")
 log_actions = logging.getLogger("agent.actions")
@@ -189,13 +189,14 @@ def to_structured_tool(
 
 def build_tools(
     ctx: ToolContext,
+    registry: ToolRegistry,
     max_tier: int,
     guard: LoopGuard | None = None,
     enabled: set[str] | None = None,
 ) -> list[StructuredTool]:
     guard = guard or LoopGuard()
     tools = []
-    for d in registry.tools_for_tier(max_tier):
+    for d in registry.for_tier(max_tier):
         if enabled is not None and d.name not in enabled:
             continue
         tools.append(to_structured_tool(d, ctx, guard))

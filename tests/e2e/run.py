@@ -209,7 +209,8 @@ class Harness:
     """The slice of app.state ChatTurn reads, built the way the lifespan
     builds it, with the LLM down and writes recorded."""
 
-    def __init__(self, settings, ctx, rest, enabled, hassil, language, fast_path, spy) -> None:
+    def __init__(self, settings, ctx, registry, rest, enabled, hassil, language, fast_path,
+                 spy) -> None:
         self.settings = settings
         self.ctx = ctx
         self.rest = rest
@@ -220,7 +221,7 @@ class Harness:
         self.lang_overlay = None
         self.agent = None
         self.llm_health = ServiceHealth("llm", _never_up, initial=DOWN)
-        self.router = CommandRouter(ctx, enabled, self.llm_health, fast_path=fast_path)
+        self.router = CommandRouter(ctx, registry, enabled, self.llm_health, fast_path=fast_path)
         self.needle_answered = False
         router_fast_path = self.router._try_fast_path
 
@@ -230,7 +231,7 @@ class Harness:
             return answer
 
         self.router._try_fast_path = recording_fast_path
-        tools = build_tools(ctx, settings.max_tier, enabled=enabled)
+        tools = build_tools(ctx, registry, settings.max_tier, enabled=enabled)
         self.tools = tools
         middleware = build_middleware(
             settings, LoopGuard(), "", 0, fast_path=fast_path, rest=ctx.rest,
@@ -464,7 +465,7 @@ async def _run(settings, args) -> int:
                                                hassil=hassil, action_menu=ctx.action_menu)
         if glossary is None:
             raise SystemExit("could not read the HA registries; HassIL has no names to match")
-        harness = Harness(settings, ctx, rest, tools.enabled, hassil, language,
+        harness = Harness(settings, ctx, tools.registry, rest, tools.enabled, hassil, language,
                           router_fast_path, spy)
         if args.menu:
             await _print_menu(harness)

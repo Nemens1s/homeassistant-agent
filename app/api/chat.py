@@ -329,7 +329,8 @@ class ChatTurn:
             llm_health.mark_down(exc)
         agent = self._state.agent
         thread_id = self._req.thread_id
-        if await ran_action_this_turn(agent, thread_id):
+        tool_registry = getattr(self._state, "tool_registry", None)
+        if tool_registry is not None and await ran_action_this_turn(agent, thread_id, tool_registry):
             text = ("I started on that, but my language model went offline before I "
                     "could finish. Check the result before trying again. "
                     + offline_message(llm_health))

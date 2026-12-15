@@ -17,3 +17,4 @@ Decision records extracted from code comments on 2026-12-09. The repo now bans `
 | [0011-tool-output-shaping-for-small-models](0011-tool-output-shaping-for-small-models.md) | Enums, output shape |
 | [0012-deterministic-guards-over-prompt-rules](0012-deterministic-guards-over-prompt-rules.md) | Code enforces what the prompt asks for |
 | [0013-one-ttl-cache](0013-one-ttl-cache.md) | Shared async TTL cache: coalescing, no cached failures |
+| [0014-tool-registry-is-an-instance-built-once](0014-tool-registry-is-an-instance-built-once.md) | No import side effects, no reload, passed explicitly |

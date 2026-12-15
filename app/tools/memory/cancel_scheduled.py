@@ -1,7 +1,6 @@
 from pydantic import BaseModel, Field
 
 from app.tools.base import Tier, ToolDefinition, ToolResult
-from app.tools.registry import register
 
 
 class Params(BaseModel):
@@ -16,15 +15,13 @@ async def handler(params: Params, ctx) -> ToolResult:
     return ToolResult.ok({"id": params.id, "cancelled": True})
 
 
-register(
-    ToolDefinition(
-        name="cancel_scheduled",
-        description=(
-            "Cancel a pending scheduled task by id (from list_scheduled) - e.g. 'never mind, "
-            "let the vacuum run'."
-        ),
-        params_model=Params,
-        tier=Tier.READ,
-        handler=handler,
-    )
+TOOL = ToolDefinition(
+    name="cancel_scheduled",
+    description=(
+        "Cancel a pending scheduled task by id (from list_scheduled) - e.g. 'never mind, "
+        "let the vacuum run'."
+    ),
+    params_model=Params,
+    tier=Tier.READ,
+    handler=handler,
 )

@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from app.config import Settings
 from app.tools.adapter import LoopGuard, build_tools, to_structured_tool
 from app.tools.base import Tier, ToolDefinition, ToolResult
-from app.tools import registry
+from app.tools.registry import ToolRegistry
 from app.tools.context import ToolContext
 
 
@@ -167,16 +167,15 @@ async def test_permission_error_maps_to_domain_not_allowed():
 
 
 def test_build_tools_filters_by_tier():
-    registry._reset_for_tests()
-
     async def handler(params, ctx):
         return ToolResult.ok(None)
 
-    registry.register(ToolDefinition("read_one", "d", _Params, Tier.READ, handler))
-    registry.register(ToolDefinition("act_one", "d", _Params, Tier.ACTION, handler))
-    tools = build_tools(_ctx(), max_tier=1)
+    registry = ToolRegistry([
+        ToolDefinition("read_one", "d", _Params, Tier.READ, handler),
+        ToolDefinition("act_one", "d", _Params, Tier.ACTION, handler),
+    ])
+    tools = build_tools(_ctx(), registry, max_tier=1)
     assert [t.name for t in tools] == ["read_one"]
-    registry._reset_for_tests()
 
 
 class RecordingSink:

@@ -6,6 +6,14 @@ produces: the next patch by default (the bump workflow sets it), or a
 minor/major version set by hand in `pyproject.toml` + `config.yaml`
 (the workflow then leaves it alone).
 
+## 0.5.21
+
+### Changed
+
+- Internal: the tool registry is built once at startup and passed to
+  everything that needs it; tool modules are no longer reloaded when the
+  agent is rebuilt.
+
 ## 0.5.20
 
 ### Changed

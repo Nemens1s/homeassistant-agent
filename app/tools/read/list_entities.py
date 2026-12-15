@@ -4,7 +4,6 @@ from pydantic import BaseModel, Field
 
 from app.tools.base import Tier, ToolDefinition, ToolResult, bound_rows
 from app.tools.helpers.lookups import device_name, entity_area_ids, resolve_area
-from app.tools.registry import register
 from app.tools.context import ws_ready
 
 Domain = Literal[
@@ -137,18 +136,16 @@ async def handler(params: Params, ctx) -> ToolResult:
     return ToolResult.ok(bound_rows(rows, max_rows=ctx.settings.max_rows))
 
 
-register(
-    ToolDefinition(
-        name="list_entities",
-        description=(
-            "List individual HA entities (entity_ids + live states) for NARROW queries, "
-            "not room overviews. device='Air Purifier' → that device's entities (its lamp, "
-            "PM2.5 sensor, ...). Or filter domain='light', state='on', device_class='battery' "
-            "(add area='Bedroom' to scope a filter to a room). "
-            "A whole-room inventory is the wrong use — entity lists are too noisy for that."
-        ),
-        params_model=Params,
-        tier=Tier.READ,
-        handler=handler,
-    )
+TOOL = ToolDefinition(
+    name="list_entities",
+    description=(
+        "List individual HA entities (entity_ids + live states) for NARROW queries, "
+        "not room overviews. device='Air Purifier' → that device's entities (its lamp, "
+        "PM2.5 sensor, ...). Or filter domain='light', state='on', device_class='battery' "
+        "(add area='Bedroom' to scope a filter to a room). "
+        "A whole-room inventory is the wrong use — entity lists are too noisy for that."
+    ),
+    params_model=Params,
+    tier=Tier.READ,
+    handler=handler,
 )

@@ -3,8 +3,8 @@ from pydantic import ValidationError
 
 from app.agent.run_scope import RunScope, use_scope
 from app.config import Settings
-from app.tools import registry
 from app.tools.context import ToolContext
+from tests.tool_registry import TOOL_REGISTRY
 
 MODULES = (
     "app.tools.action.notify_user",
@@ -44,21 +44,13 @@ class FakeLang:
         return text, "en"
 
 
-@pytest.fixture(autouse=True)
-def load_tools():
-    registry._reset_for_tests()
-    registry.load_all(MODULES)
-    yield
-    registry._reset_for_tests()
-
-
 def _ctx(rest, **overrides):
     settings = Settings(_env_file=None, **overrides)
     return ToolContext(settings=settings, rest=rest, ws=None, lang=FakeLang())
 
 
 async def _call(name, ctx, **args):
-    defn = registry.get(name)
+    defn = TOOL_REGISTRY.get(name)
     return await defn.handler(defn.params_model(**args), ctx)
 
 
@@ -85,7 +77,7 @@ async def test_suppressed_run_looks_identical_but_sends_nothing():
 
 
 async def test_notify_user_is_action_tier():
-    assert int(registry.get("notify_user").tier) == 2
+    assert int(TOOL_REGISTRY.get("notify_user").tier) == 2
 
 
 async def test_rejects_non_ai_notify_action():
@@ -97,7 +89,7 @@ async def test_rejects_non_ai_notify_action():
 
 def test_message_length_is_capped():
     with pytest.raises(ValidationError):
-        registry.get("notify_user").params_model(message="x" * 501)
+        TOOL_REGISTRY.get("notify_user").params_model(message="x" * 501)
 
 
 async def test_trigger_action_refuses_the_notify_script():

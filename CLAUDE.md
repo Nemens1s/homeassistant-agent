@@ -37,12 +37,14 @@ Each bullet: what it is, the invariant a change must not break, where the
 detail lives. Read the linked ADR before changing the area.
 
 - `tools/` — `base.py` (`ToolDefinition`, `ToolResult`), `registry.py`
-  (**adding a tool = one module + one line in `_DEFAULT_MODULES`**, plus an
-  `available=` probe if something must back it), `adapter.py` (THE seam:
+  (**adding a tool = one module exporting `TOOL` + one line in
+  `_DEFAULT_MODULES`**, plus an `available=` probe if something must back
+  it; `ToolRegistry` is built once at startup and passed explicitly, never
+  on `ToolContext`), `adapter.py` (THE seam:
   error envelopes, audit log, loop guard, ACTION gate — handlers never raise
   or log), `context.py` (handlers get clients via `ToolContext`, never import
   them; must tolerate `ctx.ws is None`), `helpers/` (shared utilities,
-  register nothing). ADRs 0002, 0005, 0011.
+  register nothing). ADRs 0002, 0005, 0011, 0014.
 - `ha/` — `rest.py` (GETs + one `call_service`, write-domain allowlist) and
   `websocket.py` (persistent, id-correlated, cached registries). ADR 0010.
 - `agent/` — `llm.py` (`build_llm`; llama.cpp-only sampling via

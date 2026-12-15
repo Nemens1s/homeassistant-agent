@@ -5,17 +5,9 @@ updates the schema with no code change."""
 import pytest
 
 from app.config import Settings
-from app.tools import registry
 from app.tools.adapter import build_tools
 from app.tools.context import ToolContext
-
-
-@pytest.fixture(autouse=True)
-def load_tools():
-    registry._reset_for_tests()
-    registry.load_all(("app.tools.read.load_skill",))
-    yield
-    registry._reset_for_tests()
+from tests.tool_registry import TOOL_REGISTRY
 
 
 def _skills_dir(tmp_path, names):
@@ -36,14 +28,14 @@ def _allowed_values(name_prop: dict) -> list | None:
 
 def test_dynamic_params_enum_reflects_skill_files(tmp_path):
     _skills_dir(tmp_path, ["alpha_skill", "beta_skill"])
-    defn = registry.get("load_skill")
+    defn = TOOL_REGISTRY.get("load_skill")
     model = defn.dynamic_params(ToolContext(settings=Settings(_env_file=None), rest=None, skills_dir=tmp_path))
     schema = model.model_json_schema()
     assert _allowed_values(schema["properties"]["name"]) == ["alpha_skill", "beta_skill"]
 
 
 def test_no_skills_falls_back_to_free_string(tmp_path):
-    defn = registry.get("load_skill")
+    defn = TOOL_REGISTRY.get("load_skill")
     model = defn.dynamic_params(ToolContext(settings=Settings(_env_file=None), rest=None, skills_dir=tmp_path))
     assert "enum" not in model.model_json_schema()["properties"]["name"]
 
@@ -51,36 +43,34 @@ def test_no_skills_falls_back_to_free_string(tmp_path):
 def test_adapter_uses_dynamic_schema_for_load_skill(tmp_path):
     _skills_dir(tmp_path, ["only_skill"])
     ctx = ToolContext(settings=Settings(_env_file=None), rest=None, skills_dir=tmp_path)
-    tool = next(t for t in build_tools(ctx, max_tier=1) if t.name == "load_skill")
+    tool = next(t for t in build_tools(ctx, TOOL_REGISTRY, max_tier=1) if t.name == "load_skill")
     allowed = _allowed_values(tool.args_schema.model_json_schema()["properties"]["name"])
     assert allowed == ["only_skill"]
 
 
 async def test_invalid_skill_name_is_rejected_by_schema(tmp_path):
     _skills_dir(tmp_path, ["only_skill"])
-    defn = registry.get("load_skill")
+    defn = TOOL_REGISTRY.get("load_skill")
     model = defn.dynamic_params(ToolContext(settings=Settings(_env_file=None), rest=None, skills_dir=tmp_path))
     with pytest.raises(Exception):
         model(name="made_up")
 
 
 async def test_load_skill_unavailable_when_folder_missing(tmp_path):
-    registry._reset_for_tests()
-    registry.load_all(("app.tools.read.load_skill",))
     ctx = ToolContext(settings=Settings(_env_file=None, skills_enabled=True), rest=None,
                       skills_dir=tmp_path / "missing")
-    assert "load_skill" not in await registry.resolve_enabled(ctx)
+    assert "load_skill" not in await TOOL_REGISTRY.resolve_enabled(ctx)
 
 
 async def test_load_skill_unavailable_when_skills_disabled(tmp_path):
     _skills_dir(tmp_path, ["only_skill"])
     ctx = ToolContext(settings=Settings(_env_file=None, skills_enabled=False), rest=None,
                       skills_dir=tmp_path)
-    assert "load_skill" not in await registry.resolve_enabled(ctx)
+    assert "load_skill" not in await TOOL_REGISTRY.resolve_enabled(ctx)
 
 
 async def test_load_skill_available_when_enabled_and_skills_exist(tmp_path):
     _skills_dir(tmp_path, ["only_skill"])
     ctx = ToolContext(settings=Settings(_env_file=None, skills_enabled=True), rest=None,
                       skills_dir=tmp_path)
-    assert "load_skill" in await registry.resolve_enabled(ctx)
+    assert "load_skill" in await TOOL_REGISTRY.resolve_enabled(ctx)

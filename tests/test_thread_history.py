@@ -9,7 +9,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from app.agent.history import display_transcript
 from app.config import Settings
 from app.main import create_app
-from app.tools import registry
+from tests.tool_registry import TOOL_REGISTRY
 
 
 def _settings():
@@ -96,7 +96,6 @@ async def test_close_dangling_turn_appends_marker(monkeypatch):
     from app.agent import factory as factory_mod
     from app.agent.history import UNANSWERED_MARKER, close_dangling_turn, display_transcript
     from app.config import Settings
-    from app.tools import registry
     from app.tools.context import ToolContext
 
     class Down(FakeMessagesListChatModel):
@@ -113,10 +112,9 @@ async def test_close_dangling_turn_appends_marker(monkeypatch):
         async def list_states(self):
             return []
 
-    registry._reset_for_tests()
     settings = Settings(_env_file=None)
     monkeypatch.setattr(factory_mod, "build_llm", lambda s: Down(responses=[AIMessage("x")]))
-    agent = factory_mod.build_agent(settings, ToolContext(settings=settings, rest=Rest(), ws=None))
+    agent = factory_mod.build_agent(settings, ToolContext(settings=settings, rest=Rest(), ws=None), TOOL_REGISTRY)
     config = {"configurable": {"thread_id": "t1"}}
     try:
         await agent.ainvoke({"messages": [{"role": "user", "content": "hi"}]}, config=config)
@@ -128,7 +126,6 @@ async def test_close_dangling_turn_appends_marker(monkeypatch):
     assert [m.type for m in messages] == ["human", "ai"]
     assert messages[-1].content == UNANSWERED_MARKER
     assert display_transcript(messages) == [{"role": "user", "text": "hi"}]
-    registry._reset_for_tests()
 
 
 class _ActionRest:
@@ -159,7 +156,6 @@ def _dying_agent(monkeypatch, first_response, language_layer=False):
     from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
 
     from app.agent import factory as factory_mod
-    from app.tools import registry
     from app.tools.context import ToolContext
 
     class DiesAfterFirst(FakeMessagesListChatModel):
@@ -173,12 +169,11 @@ def _dying_agent(monkeypatch, first_response, language_layer=False):
             return await super()._agenerate(*args, **kwargs)
 
     calls = []
-    registry._reset_for_tests()
     settings = Settings(_env_file=None, allow_actions=True, language_layer_enabled=language_layer)
     rest = _ActionRest()
     model = DiesAfterFirst(responses=[first_response])
     monkeypatch.setattr(factory_mod, "build_llm", lambda s: model)
-    agent = factory_mod.build_agent(settings, ToolContext(settings=settings, rest=rest, ws=None))
+    agent = factory_mod.build_agent(settings, ToolContext(settings=settings, rest=rest, ws=None), TOOL_REGISTRY)
     return agent, rest
 
 
@@ -195,21 +190,18 @@ async def _run_until_outage(agent, thread_id, text):
 
 async def test_ran_action_this_turn_true_after_trigger_then_outage(monkeypatch):
     from app.agent.history import ran_action_this_turn
-    from app.tools import registry
 
     call = {"name": "trigger_action", "args": {"entity_id": "script.ai_open_garage_door"}, "id": "c1"}
     agent, rest = _dying_agent(monkeypatch, AIMessage(content="", tool_calls=[call]))
     await _run_until_outage(agent, "t-act", "open the garage door")
     assert rest.calls == [("script", "ai_open_garage_door")]
-    assert await ran_action_this_turn(agent, "t-act") is True
-    registry._reset_for_tests()
+    assert await ran_action_this_turn(agent, "t-act", TOOL_REGISTRY) is True
 
 
 async def test_ran_action_this_turn_true_after_templated_reply(monkeypatch):
     """A lone successful trigger is answered by the template: the turn ends
     without a second model call and still counts as having run an action."""
     from app.agent.history import ran_action_this_turn
-    from app.tools import registry
 
     call = {"name": "trigger_action", "args": {"entity_id": "script.ai_open_garage_door"}, "id": "c1"}
     agent, rest = _dying_agent(monkeypatch, AIMessage(content="", tool_calls=[call]),
@@ -219,8 +211,7 @@ async def test_ran_action_this_turn_true_after_templated_reply(monkeypatch):
         {"messages": [{"role": "user", "content": "open the garage door"}]}, config=config)
     assert result["messages"][-1].content == "Ran Open Garage Door."
     assert rest.calls == [("script", "ai_open_garage_door")]
-    assert await ran_action_this_turn(agent, "t-tpl") is True
-    registry._reset_for_tests()
+    assert await ran_action_this_turn(agent, "t-tpl", TOOL_REGISTRY) is True
 
 
 async def test_ran_action_this_turn_false_without_tool(monkeypatch):
@@ -229,7 +220,6 @@ async def test_ran_action_this_turn_false_without_tool(monkeypatch):
 
     from app.agent import factory as factory_mod
     from app.agent.history import ran_action_this_turn
-    from app.tools import registry
     from app.tools.context import ToolContext
 
     class Down(FakeMessagesListChatModel):
@@ -239,21 +229,16 @@ async def test_ran_action_this_turn_false_without_tool(monkeypatch):
         async def _agenerate(self, *args, **kwargs):
             raise httpx.ConnectError("refused")
 
-    registry._reset_for_tests()
     settings = Settings(_env_file=None, allow_actions=True)
     monkeypatch.setattr(factory_mod, "build_llm", lambda s: Down(responses=[AIMessage("x")]))
-    agent = factory_mod.build_agent(settings, ToolContext(settings=settings, rest=_ActionRest(), ws=None))
+    agent = factory_mod.build_agent(settings, ToolContext(settings=settings, rest=_ActionRest(), ws=None), TOOL_REGISTRY)
     await _run_until_outage(agent, "t-none", "hello")
-    assert await ran_action_this_turn(agent, "t-none") is False
-    registry._reset_for_tests()
+    assert await ran_action_this_turn(agent, "t-none", TOOL_REGISTRY) is False
 
 
 async def test_ran_action_this_turn_ignores_earlier_turns():
     from app.agent.history import ran_action_this_turn
-    from app.tools import registry
 
-    registry._reset_for_tests()
-    registry.load_all(("app.tools.action.trigger_action", "app.tools.read.get_entity_state"))
 
     class StateAgent:
         def __init__(self, messages):
@@ -273,9 +258,8 @@ async def test_ran_action_this_turn_ignores_earlier_turns():
         AIMessage(content="", tool_calls=[{"name": "get_entity_state", "args": {}, "id": "b"}]),
         ToolMessage(content="{}", tool_call_id="b", name="get_entity_state"),
     ]
-    assert await ran_action_this_turn(StateAgent(read_turn), "t") is False
-    assert await ran_action_this_turn(StateAgent(earlier[:3]), "t") is True
-    registry._reset_for_tests()
+    assert await ran_action_this_turn(StateAgent(read_turn), "t", TOOL_REGISTRY) is False
+    assert await ran_action_this_turn(StateAgent(earlier[:3]), "t", TOOL_REGISTRY) is True
 
 
 async def test_ran_action_this_turn_never_raises():
@@ -285,8 +269,8 @@ async def test_ran_action_this_turn_never_raises():
         async def aget_state(self, config):
             raise RuntimeError("db gone")
 
-    assert await ran_action_this_turn(Broken(), "t") is False
-    assert await ran_action_this_turn(object(), "t") is False
+    assert await ran_action_this_turn(Broken(), "t", TOOL_REGISTRY) is False
+    assert await ran_action_this_turn(object(), "t", TOOL_REGISTRY) is False
 
 
 async def _stopped_agent(monkeypatch, limit):
@@ -313,25 +297,18 @@ async def _stopped_agent(monkeypatch, limit):
     for i in range(10):
         call = {"name": "get_entity_state", "args": {"entity_id": f"light.x{i}"}, "id": f"c{i}"}
         responses.append(AIMessage(content="", tool_calls=[call]))
-    registry._reset_for_tests()
     settings = Settings(_env_file=None, prefetch_enabled=False)
     model = AlwaysCallsTool(responses=responses)
     monkeypatch.setattr(factory_mod, "build_llm", lambda s: model)
-    agent = factory_mod.build_agent(settings, ToolContext(settings=settings, rest=Rest(), ws=None))
+    agent = factory_mod.build_agent(settings, ToolContext(settings=settings, rest=Rest(), ws=None), TOOL_REGISTRY)
     config = {"configurable": {"thread_id": "t-stop"}, "recursion_limit": limit}
     with pytest.raises(GraphRecursionError):
         await agent.ainvoke({"messages": [{"role": "user", "content": "check"}]}, config=config)
     return agent, config
 
 
-@pytest.fixture()
-def clean_registry():
-    yield
-    registry._reset_for_tests()
-
-
 @pytest.mark.parametrize("limit", [1, 2, 3, 4])
-async def test_close_stopped_turn_leaves_no_dangling_tool_call(monkeypatch, limit, clean_registry):
+async def test_close_stopped_turn_leaves_no_dangling_tool_call(monkeypatch, limit):
     from app.agent.history import STEP_LIMIT_MARKER, close_stopped_turn
 
     agent, config = await _stopped_agent(monkeypatch, limit)

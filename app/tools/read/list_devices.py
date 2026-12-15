@@ -2,7 +2,6 @@ from pydantic import BaseModel, Field
 
 from app.tools.base import Tier, ToolDefinition, ToolResult
 from app.tools.helpers.lookups import device_name
-from app.tools.registry import register
 from app.tools.context import ws_ready
 
 
@@ -61,18 +60,16 @@ async def handler(params: Params, ctx) -> ToolResult:
     return ToolResult.ok({"devices": rows, "total": len(rows)})
 
 
-register(
-    ToolDefinition(
-        name="list_devices",
-        description=(
-            "List hardware devices (not HA entities), device names only. THE tool for "
-            "'what devices are in <room>' / 'what's in <room>' / 'what do I have' — a clean "
-            "device-level view without noisy entities. "
-            "No args → all devices. area='Kitchen' → devices in that one room. name='vacuum' → search by name. "
-            "Drilling into one device's individual entities+states is a separate, narrower lookup."
-        ),
-        params_model=Params,
-        tier=Tier.READ,
-        handler=handler,
-    )
+TOOL = ToolDefinition(
+    name="list_devices",
+    description=(
+        "List hardware devices (not HA entities), device names only. THE tool for "
+        "'what devices are in <room>' / 'what's in <room>' / 'what do I have' — a clean "
+        "device-level view without noisy entities. "
+        "No args → all devices. area='Kitchen' → devices in that one room. name='vacuum' → search by name. "
+        "Drilling into one device's individual entities+states is a separate, narrower lookup."
+    ),
+    params_model=Params,
+    tier=Tier.READ,
+    handler=handler,
 )

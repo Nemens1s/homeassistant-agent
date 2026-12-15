@@ -1,8 +1,7 @@
-import pytest
 
 from app.config import Settings
-from app.tools import registry
 from app.tools.context import ToolContext
+from tests.tool_registry import TOOL_REGISTRY
 
 
 class FakeRest:
@@ -25,14 +24,6 @@ class FakeRest:
                                     "selector": {"select": {"options": ["living_room"]}}}}}
 
 
-@pytest.fixture(autouse=True)
-def load_tools():
-    registry._reset_for_tests()
-    registry.load_all(("app.tools.action.trigger_action",))
-    yield
-    registry._reset_for_tests()
-
-
 def _ctx(rest=None):
     settings = Settings(_env_file=None)
     return ToolContext(settings=settings, rest=rest or FakeRest(), ws=None)
@@ -40,7 +31,7 @@ def _ctx(rest=None):
 
 async def test_trigger_action_happy_path():
     rest = FakeRest()
-    defn = registry.get("trigger_action")
+    defn = TOOL_REGISTRY.get("trigger_action")
     assert int(defn.tier) == 2
     result = await defn.handler(defn.params_model(entity_id="automation.ai_night"), _ctx(rest))
     assert result.status == "ok"
@@ -51,14 +42,14 @@ async def test_trigger_action_happy_path():
 
 
 async def test_trigger_action_rejects_non_automation_entity():
-    defn = registry.get("trigger_action")
+    defn = TOOL_REGISTRY.get("trigger_action")
     result = await defn.handler(defn.params_model(entity_id="light.kitchen"), _ctx())
     assert result.error_code == "invalid_params"
 
 
 async def test_trigger_action_rejects_non_ai_automation():
     rest = FakeRest()
-    defn = registry.get("trigger_action")
+    defn = TOOL_REGISTRY.get("trigger_action")
     result = await defn.handler(defn.params_model(entity_id="automation.night"), _ctx(rest))
     assert result.error_code == "not_ai_controllable"
     assert rest.calls == []
@@ -66,7 +57,7 @@ async def test_trigger_action_rejects_non_ai_automation():
 
 async def test_trigger_action_runs_script_with_params():
     rest = FakeRest()
-    defn = registry.get("trigger_action")
+    defn = TOOL_REGISTRY.get("trigger_action")
     result = await defn.handler(
         defn.params_model(entity_id="script.ai_action_lights_on",
                           params={"room": "living_room"}),
@@ -77,7 +68,7 @@ async def test_trigger_action_runs_script_with_params():
 
 async def test_trigger_action_rejects_unknown_param_key():
     rest = FakeRest()
-    defn = registry.get("trigger_action")
+    defn = TOOL_REGISTRY.get("trigger_action")
     result = await defn.handler(
         defn.params_model(entity_id="script.ai_action_lights_on",
                           params={"zone": "living_room"}),
@@ -88,7 +79,7 @@ async def test_trigger_action_rejects_unknown_param_key():
 
 async def test_trigger_action_rejects_missing_required_param():
     rest = FakeRest()
-    defn = registry.get("trigger_action")
+    defn = TOOL_REGISTRY.get("trigger_action")
     result = await defn.handler(
         defn.params_model(entity_id="script.ai_action_lights_on", params={}),
         _ctx(rest))
@@ -98,7 +89,7 @@ async def test_trigger_action_rejects_missing_required_param():
 
 async def test_trigger_action_rejects_non_ai_script():
     rest = FakeRest()
-    defn = registry.get("trigger_action")
+    defn = TOOL_REGISTRY.get("trigger_action")
     result = await defn.handler(
         defn.params_model(entity_id="script.backup"), _ctx(rest))
     assert result.error_code == "not_ai_controllable"
@@ -108,14 +99,14 @@ async def test_trigger_action_rejects_non_ai_script():
 async def test_trigger_action_refuses_an_automation_turned_off():
     rest = FakeRest()
     rest.state = dict(rest.state, state="off")
-    defn = registry.get("trigger_action")
+    defn = TOOL_REGISTRY.get("trigger_action")
     result = await defn.handler(defn.params_model(entity_id="automation.ai_night"), _ctx(rest))
     assert result.error_code == "action_disabled"
     assert rest.calls == []
 
 
 async def test_trigger_action_confirmation_says_the_room():
-    defn = registry.get("trigger_action")
+    defn = TOOL_REGISTRY.get("trigger_action")
     params = defn.params_model(entity_id="script.ai_action_lights", params={"room": "living_room"})
     result = await defn.handler(params, _ctx())
     assert result.data["confirmation"] == "Ran Night, Living Room."

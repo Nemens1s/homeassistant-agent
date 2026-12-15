@@ -2,8 +2,8 @@ from types import SimpleNamespace
 
 from app.config import Settings
 from app.ha.websocket import ws_is_ready
-from app.tools import registry
 from app.tools.context import ToolContext
+from tests.tool_registry import TOOL_REGISTRY
 
 
 def test_none_is_not_ready():
@@ -23,14 +23,11 @@ def test_fake_without_flag_counts_as_ready():
 
 
 async def test_list_devices_degrades_while_reconnecting():
-    registry._reset_for_tests()
-    registry.load_all(("app.tools.read.list_devices",))
-    defn = registry.get("list_devices")
+    defn = TOOL_REGISTRY.get("list_devices")
     ctx = ToolContext(
         settings=Settings(_env_file=None), rest=None, ws=SimpleNamespace(connected=False)
     )
     result = await defn.handler(defn.params_model(), ctx)
-    registry._reset_for_tests()
     assert result.error_code == "ws_unavailable"
 
 
@@ -54,22 +51,16 @@ class _BatteryRest:
 
 
 async def test_battery_status_skips_areas_while_reconnecting():
-    registry._reset_for_tests()
-    registry.load_all(("app.tools.read.get_battery_status",))
-    defn = registry.get("get_battery_status")
+    defn = TOOL_REGISTRY.get("get_battery_status")
     ctx = ToolContext(settings=Settings(_env_file=None), rest=_BatteryRest(), ws=_HangingWS())
     result = await defn.handler(defn.params_model(), ctx)
-    registry._reset_for_tests()
     assert result.status == "ok"
 
 
 async def test_search_entities_skips_areas_while_reconnecting():
-    registry._reset_for_tests()
-    registry.load_all(("app.tools.read.search_entities",))
-    defn = registry.get("search_entities")
+    defn = TOOL_REGISTRY.get("search_entities")
     ctx = ToolContext(settings=Settings(_env_file=None), rest=_BatteryRest(), ws=_HangingWS())
     result = await defn.handler(defn.params_model(query="phone"), ctx)
-    registry._reset_for_tests()
     assert result.status == "ok"
 
 

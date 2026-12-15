@@ -9,8 +9,8 @@ from app.agent import factory as factory_mod
 from app.config import Settings
 from app.fast_path.backend import Decision, FakeBackend
 from app.needle.menu import Menu, MenuItem
-from app.tools import registry
 from app.tools.context import ToolContext
+from tests.tool_registry import TOOL_REGISTRY
 
 _MENU = Menu(items=(MenuItem("automation.ai_action_night", "Night", "goodnight"),), signature="s")
 
@@ -37,13 +37,12 @@ class FakeRest:
 
 
 async def test_fast_path_hit_persists_full_turn(monkeypatch):
-    registry._reset_for_tests()
     settings = Settings(_env_file=None, allow_actions=True)
     ctx = ToolContext(settings=settings, rest=FakeRest(), ws=None)
     model = ScriptedModel(responses=[AIMessage(content="LLM SHOULD NOT RUN")])
     monkeypatch.setattr(factory_mod, "build_llm", lambda s: model)
     agent = factory_mod.build_agent(
-        settings, ctx,
+        settings, ctx, TOOL_REGISTRY,
         fast_path=(FakeBackend(Decision("automation.ai_action_night", 0.9)), _Menu()),
     )
     result = await agent.ainvoke(
@@ -58,20 +57,18 @@ async def test_fast_path_hit_persists_full_turn(monkeypatch):
     assert "Night" in msgs[3].content
     assert "automation.ai_action_night" not in msgs[3].content
     assert msgs[3].content != "LLM SHOULD NOT RUN"
-    registry._reset_for_tests()
 
 
 async def test_fast_path_decline_falls_through_to_llm(monkeypatch):
     """A DECLINING backend (confidence below threshold) must fall through to the
     scripted LLM, which should be consumed. This partially restores fallback
     coverage removed when FastPathRouter was deleted."""
-    registry._reset_for_tests()
     settings = Settings(_env_file=None, allow_actions=True)
     ctx = ToolContext(settings=settings, rest=FakeRest(), ws=None)
     model = ScriptedModel(responses=[AIMessage(content="LLM ran the fallback")])
     monkeypatch.setattr(factory_mod, "build_llm", lambda s: model)
     agent = factory_mod.build_agent(
-        settings, ctx,
+        settings, ctx, TOOL_REGISTRY,
         fast_path=(FakeBackend(Decision(None, 0.0)), _Menu()),
     )
     result = await agent.ainvoke(
@@ -80,4 +77,3 @@ async def test_fast_path_decline_falls_through_to_llm(monkeypatch):
     )
     msgs = result["messages"]
     assert msgs[-1].content == "LLM ran the fallback"
-    registry._reset_for_tests()

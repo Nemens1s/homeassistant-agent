@@ -1,13 +1,12 @@
 import httpx
-import pytest
 
 from app.config import Settings
 from app.degraded.router import DEFERRAL_REPLY, CommandRouter
 from app.fast_path.backend import Decision
 from app.health import ServiceHealth
 from app.needle.menu import Menu, MenuItem
-from app.tools import registry
 from app.tools.context import ToolContext
+from tests.tool_registry import TOOL_REGISTRY
 
 STATES = [
     {"entity_id": "script.ai_action_lights_on", "state": "off",
@@ -38,14 +37,6 @@ class FakeRest:
         return []
 
 
-@pytest.fixture(autouse=True)
-def tools():
-    registry._reset_for_tests()
-    registry.load_all(("app.tools.read.list_actions", "app.tools.action.trigger_action"))
-    yield
-    registry._reset_for_tests()
-
-
 async def _never():
     return False
 
@@ -60,7 +51,7 @@ def _health(down: bool):
 def _router(rest, llm_down=True, fast_path=None, fp_health=None):
     settings = Settings(_env_file=None, allow_actions=True)
     ctx = ToolContext(settings=settings, rest=rest, ws=None)
-    return CommandRouter(ctx, None, _health(llm_down), fast_path=fast_path, fp_health=fp_health)
+    return CommandRouter(ctx, TOOL_REGISTRY, None, _health(llm_down), fast_path=fast_path, fp_health=fp_health)
 
 
 def test_is_command():

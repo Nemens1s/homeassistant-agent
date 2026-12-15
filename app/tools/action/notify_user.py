@@ -14,7 +14,6 @@ from pydantic import BaseModel, Field
 from app.agent.run_scope import current_scope
 from app.constants import AI_SCRIPT_PREFIX
 from app.tools.base import Tier, ToolDefinition, ToolResult
-from app.tools.registry import register
 
 log_actions = logging.getLogger("agent.actions")
 
@@ -46,16 +45,14 @@ async def handler(params: Params, ctx) -> ToolResult:
     return ToolResult.ok({"sent": True})
 
 
-register(
-    ToolDefinition(
-        name="notify_user",
-        description=(
-            "Send the user a short push notification (plain English; it is translated "
-            "for them). Use to deliver a reminder or to report what you did after an "
-            "[EVENT]. Not for chat replies."
-        ),
-        params_model=Params,
-        tier=Tier.ACTION,
-        handler=handler,
-    )
+TOOL = ToolDefinition(
+    name="notify_user",
+    description=(
+        "Send the user a short push notification (plain English; it is translated "
+        "for them). Use to deliver a reminder or to report what you did after an "
+        "[EVENT]. Not for chat replies."
+    ),
+    params_model=Params,
+    tier=Tier.ACTION,
+    handler=handler,
 )

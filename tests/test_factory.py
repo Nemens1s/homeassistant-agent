@@ -8,8 +8,8 @@ from app.agent.middleware.loop_guard_reset_middleware import LoopGuardResetMiddl
 from app.agent.middleware.tool_subset_middleware import ToolSubsetMiddleware, latest_human_text
 from app.tools.adapter import LoopGuard, build_tools
 from app.config import Settings
-from app.tools import registry
 from app.tools.context import ToolContext
+from tests.tool_registry import TOOL_REGISTRY
 
 
 def test_build_system_prompt_lists_skills(tmp_path):
@@ -136,29 +136,26 @@ def test_system_prompt_mentions_control_only_at_tier2(tmp_path):
 def test_build_agent_registers_prompt_and_toolset_snapshots(tmp_path):
     from app.telemetry.store import open_store
 
-    registry._reset_for_tests()
     settings = Settings(_env_file=None, allow_actions=False)
     ctx = ToolContext(settings=settings, rest=None, ws=None)
     conn = open_store(str(tmp_path / "t.sqlite"))
-    build_agent(settings, ctx, telemetry=(None, conn))
-    build_agent(settings, ctx, telemetry=(None, conn))
+    build_agent(settings, ctx, TOOL_REGISTRY, telemetry=(None, conn))
+    build_agent(settings, ctx, TOOL_REGISTRY, telemetry=(None, conn))
     assert conn.execute("SELECT COUNT(*) FROM prompt_snapshots").fetchone()[0] == 1
     assert conn.execute("SELECT COUNT(*) FROM toolset_snapshots").fetchone()[0] == 1
     conn.close()
 
 
 def test_build_agent_compiles_with_read_tools():
-    registry._reset_for_tests()
     settings = Settings(_env_file=None, allow_actions=False)
     ctx = ToolContext(settings=settings, rest=None, ws=None)
-    agent = build_agent(settings, ctx)
+    agent = build_agent(settings, ctx, TOOL_REGISTRY)
     assert agent is not None
-    tier1 = {t.name for t in registry.tools_for_tier(1)}
-    tier2 = {t.name for t in registry.tools_for_tier(2)}
+    tier1 = {t.name for t in TOOL_REGISTRY.for_tier(1)}
+    tier2 = {t.name for t in TOOL_REGISTRY.for_tier(2)}
     assert tier1
     assert tier2 - tier1 == {"trigger_action", "notify_user"}
     assert {"get_entity_state", "list_entities", "load_skill"} <= tier1
-    registry._reset_for_tests()
 
 
 def test_latest_human_text_picks_most_recent_human():
@@ -267,10 +264,7 @@ async def test_watched_entities_context_absent_without_rest_or_ids():
 def test_fast_path_menu_spans_automation_and_script_prefixes():
     from app.constants import AI_AUTOMATION_PREFIX_ACTION, AI_SCRIPT_PREFIX_ACTION
     from app.needle.factory import build_fast_path_backend
-    from app.tools import registry
 
-    registry._reset_for_tests()
-    registry.load_all(("app.tools.action.trigger_action",))
 
     class Cfg:
         fast_path_enabled = True
@@ -281,8 +275,7 @@ def test_fast_path_menu_spans_automation_and_script_prefixes():
     class Ctx:
         ws = None
 
-    built = build_fast_path_backend(Cfg(), rest=object(), ctx=Ctx())
-    registry._reset_for_tests()
+    built = build_fast_path_backend(Cfg(), rest=object(), ctx=Ctx(), tool_registry=TOOL_REGISTRY)
     assert built is not None
     _backend, menu_provider = built
     assert menu_provider._prefixes == (AI_AUTOMATION_PREFIX_ACTION, AI_SCRIPT_PREFIX_ACTION)
@@ -317,17 +310,12 @@ def test_notes_paragraph_explains_the_callback(tmp_path):
 
 
 def test_save_note_descriptions_explain_they_run_later():
-    from app.tools import registry as reg
-
-    reg._reset_for_tests()
-    reg.load_all(("app.tools.memory.schedule_on_state_change", "app.tools.memory.schedule_at_time"))
     for name in ("schedule_on_state_change", "schedule_at_time"):
-        description = reg.get(name).description
+        description = TOOL_REGISTRY.get(name).description
         assert len(description) <= 400, name
         assert "instead of an automation" in description, name
         assert "action_entity_id" in description, name
         assert "reminder" in description, name
-    reg._reset_for_tests()
 
 
 def test_per_call_lines_are_innermost():
@@ -405,12 +393,9 @@ def test_action_and_note_blocks_follow_enabled_tools(tmp_path):
 
 
 def _read_tools():
-    registry._reset_for_tests()
     settings = Settings(_env_file=None, allow_actions=False)
     ctx = ToolContext(settings=settings, rest=None, ws=None)
-    registry.load_all()
-    tools = build_tools(ctx, settings.max_tier)
-    registry._reset_for_tests()
+    tools = build_tools(ctx, TOOL_REGISTRY, settings.max_tier)
     return tools
 
 

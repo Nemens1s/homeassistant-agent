@@ -16,7 +16,7 @@ from app.agent.run_scope import (
     use_scope,
 )
 from app.config import Settings
-from app.tools import registry
+from app.tools.registry import ToolRegistry
 from app.tools.adapter import LoopGuard, to_structured_tool
 from app.tools.base import Tier, ToolDefinition, ToolResult
 from app.tools.context import ToolContext
@@ -71,9 +71,7 @@ class _ScriptedModel(FakeMessagesListChatModel):
 
 async def test_scope_reaches_handlers_inside_the_graph(monkeypatch):
     seen = []
-    registry._reset_for_tests()
-    registry.register(_probe(seen))
-    monkeypatch.setattr(registry, "load_all", lambda *a, **k: None)
+    registry = ToolRegistry([_probe(seen)])
     settings = Settings(_env_file=None, allow_actions=False, enable_tool_subsetting=False)
     ctx = ToolContext(settings=settings, rest=None, ws=None)
     model = _ScriptedModel(responses=[
@@ -81,13 +79,12 @@ async def test_scope_reaches_handlers_inside_the_graph(monkeypatch):
         AIMessage(content="done"),
     ])
     monkeypatch.setattr(factory_mod, "build_llm", lambda s: model)
-    agent = factory_mod.build_agent(settings, ctx)
+    agent = factory_mod.build_agent(settings, ctx, registry)
     config = {
         "configurable": {"thread_id": "events", **scope_configurable("de", True)},
         "recursion_limit": 15,
     }
     await agent.ainvoke({"messages": [{"role": "user", "content": "go"}]}, config=config)
-    registry._reset_for_tests()
     assert seen == [RunScope(language="de", suppress_notify=True, thread_id="events")]
 
 

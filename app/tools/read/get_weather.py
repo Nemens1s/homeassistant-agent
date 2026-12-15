@@ -2,7 +2,6 @@ from pydantic import BaseModel
 
 from app.tools.base import Tier, ToolDefinition, ToolResult
 from app.tools.helpers.probes import any_entity
-from app.tools.registry import register
 from app.tools.context import ws_ready
 
 
@@ -53,13 +52,11 @@ async def _has_weather(ctx) -> bool:
     return await any_entity(ctx, prefix="weather.")
 
 
-register(
-    ToolDefinition(
-        name="get_weather",
-        description="Get current weather conditions (temperature, humidity, wind, condition) and upcoming forecast if available. Use for any weather-related question.",
-        params_model=Params,
-        tier=Tier.READ,
-        handler=handler,
-        available=_has_weather,
-    )
+TOOL = ToolDefinition(
+    name="get_weather",
+    description="Get current weather conditions (temperature, humidity, wind, condition) and upcoming forecast if available. Use for any weather-related question.",
+    params_model=Params,
+    tier=Tier.READ,
+    handler=handler,
+    available=_has_weather,
 )

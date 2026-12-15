@@ -1,8 +1,7 @@
-import pytest
 
 from app.config import Settings
-from app.tools import registry
 from app.tools.context import ToolContext
+from tests.tool_registry import TOOL_REGISTRY
 
 STATES = [
     {
@@ -43,20 +42,12 @@ class FakeWS:
         return []
 
 
-@pytest.fixture(autouse=True)
-def load_tools():
-    registry._reset_for_tests()
-    registry.load_all(("app.tools.read.search_entities",))
-    yield
-    registry._reset_for_tests()
-
-
 def _ctx(ws=None):
     return ToolContext(settings=Settings(_env_file=None), rest=FakeRest(), ws=ws)
 
 
 def _defn():
-    return registry.get("search_entities")
+    return TOOL_REGISTRY.get("search_entities")
 
 
 async def test_search_matches_friendly_name():

@@ -9,8 +9,8 @@ from app.config import Settings
 from app.events.listener import EventListener
 from app.events.runner import EventRunner
 from app.memory.store import NoteStore
-from app.tools import registry
 from app.tools.context import ToolContext
+from tests.tool_registry import TOOL_REGISTRY
 
 VACUUM = "vacuum.roborock_qrevo_s"
 
@@ -51,7 +51,6 @@ class FakeRest:
 
 
 async def test_scheduled_stop_runs_without_model_at_fire_time(monkeypatch):
-    registry._reset_for_tests()
     settings = Settings(_env_file=None, allow_actions=True, watched_entities=[VACUUM])
     store = NoteStore("")
     rest = FakeRest()
@@ -67,7 +66,7 @@ async def test_scheduled_stop_runs_without_model_at_fire_time(monkeypatch):
         AIMessage(content="Scheduled: I'll stop the vacuum once it starts cleaning."),
     ])
     monkeypatch.setattr(factory_mod, "build_llm", lambda s: model)
-    agent = factory_mod.build_agent(settings, ctx)
+    agent = factory_mod.build_agent(settings, ctx, TOOL_REGISTRY)
 
     await agent.ainvoke(
         {"messages": [{"role": "user", "content": "Once the vacuum starts, stop it"}]},
@@ -76,7 +75,7 @@ async def test_scheduled_stop_runs_without_model_at_fire_time(monkeypatch):
     assert model.calls == 2
     assert len(store.list_recent()) == 1
 
-    runner = EventRunner(lambda: agent, settings, ctx)
+    runner = EventRunner(lambda: agent, settings, ctx, TOOL_REGISTRY)
     listener = EventListener(None, store, runner, settings, rest)
     await listener.handle_event({"variables": {"trigger": {
         "entity_id": VACUUM, "from_state": {"state": "docked"}, "to_state": {"state": "cleaning"},
@@ -87,4 +86,3 @@ async def test_scheduled_stop_runs_without_model_at_fire_time(monkeypatch):
     note = store.list_recent()[0]
     assert (note.status, note.outcome) == ("fired", "done")
     store.close()
-    registry._reset_for_tests()

@@ -41,7 +41,7 @@ from app.needle.menu import every_action_menu
 from app.retention import RetentionJob, ThreadActivity
 from app.telemetry.setup import get_tracer, init_telemetry, shutdown_telemetry
 from app.telemetry.store import open_store
-from app.tools import registry
+from app.tools.registry import ToolRegistry, load_registry
 from app.tools.context import ToolContext
 
 log = logging.getLogger("agent")
@@ -92,6 +92,7 @@ class Health:
 @dataclass
 class Tools:
     ctx: ToolContext
+    registry: ToolRegistry
     enabled: Any
     fast_path: Any
 
@@ -182,16 +183,16 @@ async def build_tools(run_cfg: Settings, clients: HaClients, stack: AsyncExitSta
     if language is not None:
         ctx.lang = language
     ctx.action_menu = every_action_menu(clients.rest, clients.ws, run_cfg.notify_action)
-    registry.load_all()
+    registry = load_registry()
     enabled = await registry.resolve_enabled(ctx)
     fast_path = None
     try:
-        fast_path = build_fast_path_backend(run_cfg, clients.rest, ctx)
+        fast_path = build_fast_path_backend(run_cfg, clients.rest, ctx, registry)
     except Exception:
         log.exception("fast path failed to build; running agent-only")
     if fast_path is not None:
         stack.push_async_callback(_close_quietly, fast_path[0].aclose)
-    return Tools(ctx=ctx, enabled=enabled, fast_path=fast_path)
+    return Tools(ctx=ctx, registry=registry, enabled=enabled, fast_path=fast_path)
 
 
 def start_health(cfg: Settings, run_cfg: Settings, fast_path, language,
@@ -229,7 +230,7 @@ def start_health(cfg: Settings, run_cfg: Settings, fast_path, language,
 def make_agent(settings: Settings, tools: Tools, checkpointer, telemetry: Telemetry,
                fp_health: ServiceHealth | None = None):
     return build_agent(
-        settings, tools.ctx, checkpointer=checkpointer, fast_path=tools.fast_path,
+        settings, tools.ctx, tools.registry, checkpointer=checkpointer, fast_path=tools.fast_path,
         telemetry=telemetry.agent_arg(), enabled=tools.enabled, fast_path_health=fp_health,
     )
 
@@ -328,7 +329,7 @@ async def start_event_listener(stack: AsyncExitStack, rt: Runtime,
                                current_agent: Callable[[], Any]) -> EventListener:
     """Note firings (ADR 0006). Stopped first on teardown, before the stores
     its handlers use are closed."""
-    runner = EventRunner(current_agent, rt.run_cfg, rt.tools.ctx)
+    runner = EventRunner(current_agent, rt.run_cfg, rt.tools.ctx, rt.tools.registry)
     listener = EventListener(rt.clients.ws, rt.notes, runner, rt.run_cfg, rt.clients.rest)
     await listener.start()
     stack.callback(listener.stop)
@@ -360,7 +361,7 @@ async def refresh_tools_forever(tools: Tools, agent: AgentHolder) -> None:
     while True:
         await asyncio.sleep(_TOOLS_REFRESH_SECONDS)
         try:
-            if await registry.refresh_enabled(tools.ctx, tools.enabled):
+            if await tools.registry.refresh_enabled(tools.ctx, tools.enabled):
                 agent.rebuild(agent.settings)
         except Exception:
             log.warning("tools: refresh failed; keeping the current set", exc_info=True)

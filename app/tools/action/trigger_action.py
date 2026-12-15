@@ -5,7 +5,6 @@ from pydantic import BaseModel, Field
 from app.tools.base import Tier, ToolDefinition, ToolResult
 from app.tools.helpers.actions import check_action
 from app.tools.helpers.confirmations import confirm_action
-from app.tools.registry import register
 
 
 class Params(BaseModel):
@@ -44,16 +43,14 @@ async def handler(params: Params, ctx) -> ToolResult:
     })
 
 
-register(
-    ToolDefinition(
-        name="trigger_action",
-        description=(
-            "Run an AI-controllable Home Assistant action by entity_id. "
-            "Automations (automation.ai_*) take no params; scripts (script.ai_*) "
-            "take the arguments shown in the 'params' schema from list_actions."
-        ),
-        params_model=Params,
-        tier=Tier.ACTION,
-        handler=handler,
-    )
+TOOL = ToolDefinition(
+    name="trigger_action",
+    description=(
+        "Run an AI-controllable Home Assistant action by entity_id. "
+        "Automations (automation.ai_*) take no params; scripts (script.ai_*) "
+        "take the arguments shown in the 'params' schema from list_actions."
+    ),
+    params_model=Params,
+    tier=Tier.ACTION,
+    handler=handler,
 )

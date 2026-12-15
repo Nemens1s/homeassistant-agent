@@ -4,7 +4,6 @@ from pydantic import BaseModel
 
 from app.tools.base import Tier, ToolDefinition, ToolResult, bound_rows
 from app.tools.helpers.notes import note_summary
-from app.tools.registry import register
 
 
 class Params(BaseModel):
@@ -20,16 +19,14 @@ async def handler(params: Params, ctx) -> ToolResult:
     return ToolResult.ok(bound_rows(rows, max_rows=ctx.settings.max_rows))
 
 
-register(
-    ToolDefinition(
-        name="list_scheduled",
-        description=(
-            "List pending scheduled tasks (reminders and deferred actions) with "
-            "their id, trigger and instruction. Use before cancel_scheduled, or when "
-            "the user asks what reminders they have."
-        ),
-        params_model=Params,
-        tier=Tier.READ,
-        handler=handler,
-    )
+TOOL = ToolDefinition(
+    name="list_scheduled",
+    description=(
+        "List pending scheduled tasks (reminders and deferred actions) with "
+        "their id, trigger and instruction. Use before cancel_scheduled, or when "
+        "the user asks what reminders they have."
+    ),
+    params_model=Params,
+    tier=Tier.READ,
+    handler=handler,
 )

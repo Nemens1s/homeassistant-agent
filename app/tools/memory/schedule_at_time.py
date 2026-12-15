@@ -16,7 +16,6 @@ from app.tools.helpers.notes import (
     task_kind,
     validated_action,
 )
-from app.tools.registry import register
 
 
 class Params(BaseModel):
@@ -108,17 +107,15 @@ async def handler(params: Params, ctx) -> ToolResult:
     })
 
 
-register(
-    ToolDefinition(
-        name="schedule_at_time",
-        description=(
-            "Make something happen at a clock time - use this instead of an automation. "
-            "E.g. 'at 18:00 remind me to call mum' -> at='18:00', reminder='Call mum'; "
-            "'in 20 minutes turn off the lights' -> in_minutes=20, action_entity_id=the "
-            "action from list_actions. Exactly one of at / in_minutes. Do not act now."
-        ),
-        params_model=Params,
-        tier=Tier.READ,
-        handler=handler,
-    )
+TOOL = ToolDefinition(
+    name="schedule_at_time",
+    description=(
+        "Make something happen at a clock time - use this instead of an automation. "
+        "E.g. 'at 18:00 remind me to call mum' -> at='18:00', reminder='Call mum'; "
+        "'in 20 minutes turn off the lights' -> in_minutes=20, action_entity_id=the "
+        "action from list_actions. Exactly one of at / in_minutes. Do not act now."
+    ),
+    params_model=Params,
+    tier=Tier.READ,
+    handler=handler,
 )

@@ -3,7 +3,6 @@ import difflib
 from pydantic import BaseModel, Field
 
 from app.tools.base import Tier, ToolDefinition, ToolResult, bound_rows
-from app.tools.registry import register
 
 
 class Params(BaseModel):
@@ -60,12 +59,10 @@ async def handler(params: Params, ctx) -> ToolResult:
     return ToolResult.ok(config)
 
 
-register(
-    ToolDefinition(
-        name="get_automations",
-        description="List all automations with enabled/disabled state, or fetch one automation's full config (triggers, conditions, actions). Use for 'is automation X enabled?', 'what triggers X?', 'which automations run when X?'. For the automations the agent may trigger, use list_actions. Not for whether one ran recently (activity history) or diagnosing why one failed (troubleshooting playbook).",
-        params_model=Params,
-        tier=Tier.READ,
-        handler=handler,
-    )
+TOOL = ToolDefinition(
+    name="get_automations",
+    description="List all automations with enabled/disabled state, or fetch one automation's full config (triggers, conditions, actions). Use for 'is automation X enabled?', 'what triggers X?', 'which automations run when X?'. For the automations the agent may trigger, use list_actions. Not for whether one ran recently (activity history) or diagnosing why one failed (troubleshooting playbook).",
+    params_model=Params,
+    tier=Tier.READ,
+    handler=handler,
 )

@@ -1,9 +1,9 @@
 import pytest
 
 from app.config import Settings
-from app.tools import registry
 from app.tools.context import ToolContext
 from app.tools.helpers.timerange import to_local_iso
+from tests.tool_registry import TOOL_REGISTRY
 
 
 class FakeRest:
@@ -28,24 +28,12 @@ class FakeRest:
         return "\n".join(f"line {i}" for i in range(1, 101))
 
 
-@pytest.fixture(autouse=True)
-def load_tools():
-    registry._reset_for_tests()
-    registry.load_all((
-        "app.tools.read.get_history",
-        "app.tools.read.get_activity",
-        "app.tools.read.get_error_log",
-    ))
-    yield
-    registry._reset_for_tests()
-
-
 def _ctx():
     return ToolContext(settings=Settings(_env_file=None), rest=FakeRest(), ws=None)
 
 
 async def test_get_history_compacts_rows():
-    defn = registry.get("get_history")
+    defn = TOOL_REGISTRY.get("get_history")
     result = await defn.handler(
         defn.params_model(entity_id="light.kitchen", range="last_24h"),
         _ctx(),
@@ -58,19 +46,19 @@ async def test_get_history_compacts_rows():
 
 
 async def test_get_history_defaults_range_to_last_24h():
-    defn = registry.get("get_history")
+    defn = TOOL_REGISTRY.get("get_history")
     result = await defn.handler(defn.params_model(entity_id="light.kitchen"), _ctx())
     assert result.status == "ok"
 
 
 async def test_get_history_rejects_freetext_timestamp():
-    defn = registry.get("get_history")
+    defn = TOOL_REGISTRY.get("get_history")
     with pytest.raises(Exception):
         defn.params_model(entity_id="light.kitchen", range="2026-07-12T00:00:00")
 
 
 async def test_get_activity_rows():
-    defn = registry.get("get_activity")
+    defn = TOOL_REGISTRY.get("get_activity")
     result = await defn.handler(defn.params_model(range="last_hour"), _ctx())
     assert result.status == "ok"
     assert len(result.data["rows"]) == 2
@@ -79,7 +67,7 @@ async def test_get_activity_rows():
 
 
 async def test_get_activity_entity_filter():
-    defn = registry.get("get_activity")
+    defn = TOOL_REGISTRY.get("get_activity")
     result = await defn.handler(
         defn.params_model(range="last_hour", entity_id="fan.air_purifier"), _ctx()
     )
@@ -90,7 +78,7 @@ async def test_get_activity_entity_filter():
 
 
 async def test_get_error_log_tails_50_lines():
-    defn = registry.get("get_error_log")
+    defn = TOOL_REGISTRY.get("get_error_log")
     result = await defn.handler(defn.params_model(), _ctx())
     assert result.status == "ok"
     assert len(result.data["lines"]) == 50
@@ -103,7 +91,7 @@ async def test_get_history_empty_data_returns_empty_rows():
         async def get_history(self, entity_id, start_time, end_time=None):
             return []
 
-    defn = registry.get("get_history")
+    defn = TOOL_REGISTRY.get("get_history")
     ctx = ToolContext(settings=Settings(_env_file=None), rest=EmptyRest(), ws=None)
     result = await defn.handler(
         defn.params_model(entity_id="light.kitchen", start_time="2026-07-12T00:00:00"), ctx
@@ -123,7 +111,7 @@ async def test_get_history_open_range_passes_none_end_time():
             captured["end_time"] = end_time
             return []
 
-    defn = registry.get("get_history")
+    defn = TOOL_REGISTRY.get("get_history")
     ctx = ToolContext(settings=Settings(_env_file=None), rest=CapturingRest(), ws=None)
     await defn.handler(
         defn.params_model(entity_id="light.kitchen", range="last_24h"), ctx
@@ -142,7 +130,7 @@ async def test_get_activity_yesterday_passes_closed_window():
             captured["end_time"] = end_time
             return []
 
-    defn = registry.get("get_activity")
+    defn = TOOL_REGISTRY.get("get_activity")
     ctx = ToolContext(settings=Settings(_env_file=None), rest=CapturingRest(), ws=None)
     await defn.handler(defn.params_model(range="yesterday"), ctx)
     assert captured["end_time"] is not None
