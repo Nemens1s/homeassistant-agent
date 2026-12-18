@@ -6,6 +6,15 @@ produces: the next patch by default (the bump workflow sets it), or a
 minor/major version set by hand in `pyproject.toml` + `config.yaml`
 (the workflow then leaves it alone).
 
+## 0.5.22
+
+### Fixed
+
+- While the language model is offline, commands in a non-English language
+  now reach the fast path translated to English, so they can run an action
+  instead of ending in "did you mean" or the offline message. The "do it
+  later" and question checks read the English too.
+
 ## 0.5.21
 
 ### Changed

@@ -80,7 +80,7 @@ def test_other_replies_keep_markdown():
 
 
 class _MarkdownRouter:
-    async def handle(self, message, thread_id):
+    async def handle(self, message, thread_id, english=None):
         return Reply("**Commands:**\n- /status")
 
 

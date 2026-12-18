@@ -138,12 +138,12 @@ class ChatTurn:
         """The router's answer to the raw message (a command)."""
         return await self._route(self._req.message)
 
-    async def _route(self, text: str) -> Reply:
+    async def _route(self, text: str, english: str | None = None) -> Reply:
         """The router's answer, or the generic offline reply if it fails —
         a router bug must never turn into a 500."""
         llm_health = getattr(self._state, "llm_health", None)
         try:
-            reply = await self._state.router.handle(text, self._req.thread_id)
+            reply = await self._state.router.handle(text, self._req.thread_id, english=english)
         except Exception:
             log.exception("degraded: router failed")
             reply = None
@@ -157,14 +157,15 @@ class ChatTurn:
     async def degraded_reply(self) -> Reply:
         """Free text while the LLM is down, without the agent graph or the
         checkpoint. A HassIL hit runs its action directly; anything else goes
-        to the router on the user's original words (action names may be
-        non-English). lang-mt runs on its own host, so it still detects the
-        language and translates the reply; it fails open."""
+        to the router with both the user's original words (action names may
+        be non-English) and their English translation (for the fast path).
+        lang-mt runs on its own host, so it still detects the language and
+        translates the reply; it fails open."""
         await self.resolve_context()
         if await self.translate_in():
             reply = await self._hassil_reply()
         else:
-            reply = await self._route(self._req.message)
+            reply = await self._route(self._req.message, self.inbound.english_text)
         return await self._translate_reply(reply)
 
     async def _hassil_reply(self) -> Reply:
@@ -323,7 +324,8 @@ class ChatTurn:
     async def after_outage(self, exc: Exception) -> Reply:
         """The LLM died mid-turn: mark it down and answer in degraded mode.
         The router gets the original text (action names may be
-        non-English); the reply is translated back."""
+        non-English) and its English translation (for the fast path); the
+        reply is translated back."""
         llm_health = getattr(self._state, "llm_health", None)
         if llm_health is not None:
             llm_health.mark_down(exc)
@@ -336,7 +338,7 @@ class ChatTurn:
                     + offline_message(llm_health))
             return await self._translate_reply(Reply(text, "degraded"))
         await close_dangling_turn(agent, thread_id)
-        reply = await self._route(self._req.message)
+        reply = await self._route(self._req.message, self.inbound.english_text)
         return await self._translate_reply(reply)
 
 

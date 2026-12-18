@@ -224,8 +224,8 @@ def test_no_template_match_while_down_goes_to_the_router():
         def __init__(self):
             self.seen = []
 
-        async def handle(self, text, thread_id):
-            self.seen.append(text)
+        async def handle(self, text, thread_id, english=None):
+            self.seen.append((text, english))
             return Reply("Router reply.", "degraded")
 
         async def run_hassil(self, call, thread_id):
@@ -239,7 +239,7 @@ def test_no_template_match_while_down_goes_to_the_router():
         client.app.state.router = router
         body = client.post("/api/chat", json={"message": "какая сегодня погода на улице"}).json()
 
-    assert router.seen == ["какая сегодня погода на улице"]
+    assert router.seen == [("какая сегодня погода на улице", "what is the weather like")]
     assert body["reply"] == "Ответ роутера."
     assert body["reply_en"] == "Router reply."
     assert body["language"] == "ru"
@@ -286,7 +286,7 @@ def test_slash_command_never_reaches_agent():
 
 def test_router_crash_returns_offline_reply():
     class Exploding:
-        async def handle(self, text, thread_id):
+        async def handle(self, text, thread_id, english=None):
             raise RuntimeError("router bug")
 
     app = create_app(_settings())
@@ -346,7 +346,7 @@ class RecordingRouter:
     def __init__(self):
         self.calls = []
 
-    async def handle(self, text, thread_id):
+    async def handle(self, text, thread_id, english=None):
         self.calls.append(text)
         raise AssertionError("router must not run after an action already ran")
 
