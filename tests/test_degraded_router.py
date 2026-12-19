@@ -118,9 +118,11 @@ class _Backend:
         self.decision = decision
         self.error = error
         self.calls = 0
+        self.messages = []
 
     async def classify(self, message, menu):
         self.calls += 1
+        self.messages.append(message)
         if self.error is not None:
             raise self.error
         return self.decision
@@ -132,6 +134,58 @@ async def test_fallback_uses_fast_path_first():
     reply = await _router(rest, fast_path=(backend, _Menu())).handle("darkness please", "t1")
     assert reply.text == "Ran Living Room Lights Off."
     assert rest.calls == [("script", "ai_action_lights_off")]
+
+
+async def test_fallback_sends_the_english_text_to_the_fast_path():
+    rest = FakeRest()
+    backend = _Backend(Decision("script.ai_action_lights_off", 0.9))
+    reply = await _router(rest, fast_path=(backend, _Menu())).handle(
+        "выключи свет", "t1", english="turn off the lights")
+    assert backend.messages == ["turn off the lights"]
+    assert reply.text == "Ran Living Room Lights Off."
+
+
+async def test_fallback_skips_a_translated_question():
+    backend = _Backend(Decision("script.ai_action_lights_off", 0.99))
+    await _router(FakeRest(), fast_path=(backend, _Menu())).handle(
+        "что в гостиной", "t1", english="What's in the living room")
+    assert backend.calls == 0
+
+
+async def test_fallback_refuses_a_translated_deferral():
+    reply = await _router(FakeRest()).handle(
+        "выключи свет, когда пылесос закончит", "t1",
+        english="turn off the lights once the vacuum finishes")
+    assert reply.text == DEFERRAL_REPLY
+
+
+async def test_fallback_refuses_a_deferral_the_translation_dropped():
+    reply = await _router(FakeRest()).handle(
+        "turn off the lights once the vacuum finishes", "t1",
+        english="turn off the lights")
+    assert reply.text == DEFERRAL_REPLY
+
+
+async def test_blank_translation_falls_back_to_the_original_text():
+    backend = _Backend(Decision("script.ai_action_lights_off", 0.9))
+    await _router(FakeRest(), fast_path=(backend, _Menu())).handle(
+        "darkness please", "t1", english="  ")
+    assert backend.messages == ["darkness please"]
+
+
+async def test_fallback_matches_on_the_english_when_the_original_finds_nothing():
+    rest = FakeRest()
+    reply = await _router(rest).handle(
+        "включи свет в гостиной", "t1", english="turn on the living room lights")
+    assert reply.text == "Ran Living Room Lights On."
+    assert rest.calls == [("script", "ai_action_lights_on")]
+
+
+async def test_fallback_matches_action_names_on_the_original_text():
+    rest = FakeRest()
+    reply = await _router(rest).handle(
+        "turn on the living room lights", "t1", english="garbled translation")
+    assert reply.text == "Ran Living Room Lights On."
 
 
 async def test_fallback_never_sends_a_question_to_the_fast_path():

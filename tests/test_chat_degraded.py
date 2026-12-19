@@ -224,8 +224,8 @@ def test_no_template_match_while_down_goes_to_the_router():
         def __init__(self):
             self.seen = []
 
-        async def handle(self, text, thread_id):
-            self.seen.append(text)
+        async def handle(self, text, thread_id, english=None):
+            self.seen.append((text, english))
             return Reply("Router reply.", "degraded")
 
         async def run_hassil(self, call, thread_id):
@@ -239,11 +239,65 @@ def test_no_template_match_while_down_goes_to_the_router():
         client.app.state.router = router
         body = client.post("/api/chat", json={"message": "какая сегодня погода на улице"}).json()
 
-    assert router.seen == ["какая сегодня погода на улице"]
+    assert router.seen == [("какая сегодня погода на улице", "what is the weather like")]
     assert body["reply"] == "Ответ роутера."
     assert body["reply_en"] == "Router reply."
     assert body["language"] == "ru"
     assert body["degraded"] is True
+
+
+class _TextsRouter:
+    def __init__(self):
+        self.seen = []
+
+    async def handle(self, text, thread_id, english=None):
+        self.seen.append((text, english))
+        return Reply("Router reply.", "degraded")
+
+    async def run_hassil(self, call, thread_id):
+        raise AssertionError("no template matched")
+
+
+def _outage_with_translation(client, mt):
+    from tests.test_hassil_tier import _adapter, _matcher
+
+    _stop_probes(client)
+    router = _TextsRouter()
+    client.app.state.router = router
+    client.app.state.agent = OutageAgent()
+    client.app.state.language = _adapter(mt)
+    client.app.state.hassil = _matcher()
+    client.app.state.enabled_tools = None
+    return router
+
+
+def test_chat_outage_sends_the_router_both_texts():
+    from tests.test_hassil_tier import MT, FakeMT
+
+    mt = FakeMT([MT("what is the weather like", src="ru"), MT("Ответ роутера.", src="en")])
+    app = create_app(_hassil_settings())
+    with TestClient(app) as client:
+        router = _outage_with_translation(client, mt)
+        body = client.post("/api/chat", json={"message": "какая сегодня погода на улице"}).json()
+
+    assert router.seen == [("какая сегодня погода на улице", "what is the weather like")]
+    assert body["degraded"] is True
+    assert body["reply"] == "Ответ роутера."
+
+
+def test_stream_outage_sends_the_router_both_texts():
+    from tests.test_hassil_tier import MT, FakeMT
+
+    mt = FakeMT([MT("what is the weather like", src="ru"), MT("Ответ роутера.", src="en")])
+    app = create_app(_hassil_settings())
+    with TestClient(app) as client:
+        router = _outage_with_translation(client, mt)
+        resp = client.post("/api/chat/stream", json={"message": "какая сегодня погода на улице"})
+
+    events = _sse_events(resp.text)
+    assert router.seen == [("какая сегодня погода на улице", "what is the weather like")]
+    assert events[-1]["type"] == "done"
+    assert events[-1]["reply"] == "Ответ роутера."
 
 
 def test_command_while_down_skips_hassil_and_lang_mt():
@@ -286,7 +340,7 @@ def test_slash_command_never_reaches_agent():
 
 def test_router_crash_returns_offline_reply():
     class Exploding:
-        async def handle(self, text, thread_id):
+        async def handle(self, text, thread_id, english=None):
             raise RuntimeError("router bug")
 
     app = create_app(_settings())
@@ -346,7 +400,7 @@ class RecordingRouter:
     def __init__(self):
         self.calls = []
 
-    async def handle(self, text, thread_id):
+    async def handle(self, text, thread_id, english=None):
         self.calls.append(text)
         raise AssertionError("router must not run after an action already ran")
 
