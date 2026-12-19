@@ -159,6 +159,28 @@ async def test_fallback_refuses_a_translated_deferral():
     assert reply.text == DEFERRAL_REPLY
 
 
+async def test_fallback_refuses_a_deferral_the_translation_dropped():
+    reply = await _router(FakeRest()).handle(
+        "turn off the lights once the vacuum finishes", "t1",
+        english="turn off the lights")
+    assert reply.text == DEFERRAL_REPLY
+
+
+async def test_blank_translation_falls_back_to_the_original_text():
+    backend = _Backend(Decision("script.ai_action_lights_off", 0.9))
+    await _router(FakeRest(), fast_path=(backend, _Menu())).handle(
+        "darkness please", "t1", english="  ")
+    assert backend.messages == ["darkness please"]
+
+
+async def test_fallback_matches_on_the_english_when_the_original_finds_nothing():
+    rest = FakeRest()
+    reply = await _router(rest).handle(
+        "включи свет в гостиной", "t1", english="turn on the living room lights")
+    assert reply.text == "Ran Living Room Lights On."
+    assert rest.calls == [("script", "ai_action_lights_on")]
+
+
 async def test_fallback_matches_action_names_on_the_original_text():
     rest = FakeRest()
     reply = await _router(rest).handle(

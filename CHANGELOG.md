@@ -12,8 +12,10 @@ minor/major version set by hand in `pyproject.toml` + `config.yaml`
 
 - While the language model is offline, commands in a non-English language
   now reach the fast path translated to English, so they can run an action
-  instead of ending in "did you mean" or the offline message. The "do it
-  later" and question checks read the English too.
+  instead of ending in "did you mean" or the offline message. The question
+  check reads the English too, the "do it later" check reads both texts, and
+  the action-name matcher falls back to the English when the original words
+  match nothing.
 
 ## 0.5.21
 

@@ -3,11 +3,12 @@
 Slash commands are always handled here. Free text is handled here only while
 the LLM is down: deferral guard -> fast path (if its service is up) -> fuzzy
 action matcher -> "LLM offline" message. Returns None to let the agent
-answer. The deferral guard, the question check and the fast path read the
-English text (Needle only knows English); the matcher reads the user's own
-words, since action names may be in their language. ChatTurn matches HassIL templates before calling in, and runs a hit
-through run_hassil. Replies are English (ChatTurn translates free-text
-replies) and never touch the conversation thread.
+answer. The question check and the fast path read the English text (Needle
+only knows English); the deferral guard reads both texts; the matcher tries
+the user's own words first (action names may be in their language), then
+the English. ChatTurn matches HassIL templates before calling in, and runs
+a hit through run_hassil. Replies are English (ChatTurn translates
+free-text replies) and never touch the conversation thread.
 """
 
 from __future__ import annotations
@@ -59,8 +60,10 @@ class CommandRouter:
     def is_command(text: str) -> bool:
         return text.strip().startswith("/")
 
-    async def handle(self, text: str, thread_id: str, english: str | None = None) -> Reply | None:
-        """*english* is *text* translated to English; None when it already is."""
+    async def handle(self, text: str, thread_id: str,
+                     english: str | None = None) -> Reply | None:
+        """*english* is *text* translated to English; None or blank when it
+        already is (or translating it failed)."""
         stripped = text.strip()
         runner = ToolRunner(self._ctx, self._registry, self._enabled, thread_id)
         if stripped.startswith("/"):
@@ -68,7 +71,7 @@ class CommandRouter:
             return Reply(reply_text, "command", runner.calls)
         if self._llm_health is not None and self._llm_health.is_down:
             english_text = stripped
-            if english is not None:
+            if english is not None and english.strip():
                 english_text = english.strip()
             reply_text = await self._fallback(stripped, english_text, runner)
             return Reply(reply_text, "degraded", runner.calls)
@@ -105,7 +108,7 @@ class CommandRouter:
         return await cmd_help(arg, runner, self._llm_health)
 
     async def _fallback(self, text: str, english: str, runner) -> str:
-        if has_deferral_cue(english):
+        if has_deferral_cue(text) or has_deferral_cue(english):
             return DEFERRAL_REPLY
         fast = await self._try_fast_path(english, runner)
         if fast is not None:
@@ -114,6 +117,9 @@ class CommandRouter:
             rows = await list_action_rows(runner)
             if isinstance(rows, list):
                 match = match_action(text, rows)
+                no_match = match.winner is None and not match.candidates
+                if no_match and english != text:
+                    match = match_action(english, rows)
                 if match.winner is not None:
                     return await run_action_row(match.winner, {}, runner)
                 if match.candidates:
