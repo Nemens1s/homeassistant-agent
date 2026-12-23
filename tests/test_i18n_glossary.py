@@ -243,3 +243,27 @@ async def test_load_glossary_can_be_limited_to_a_few_entities():
     for _, payload in ws.requests:
         asked.extend(payload["entity_ids"])
     assert asked == ["light.concorde"]
+
+
+def test_mask_commands_numbers_after_glossary_names():
+    from app.i18n.glossary import mask_commands
+
+    g = Glossary([GlossaryEntry(id="hall", en="hall", forms={"en": ["hall"]})])
+    protected = mask_commands(g.protect("In the hall, try /actions or /run <name>."))
+    assert protected.text == "In the [E1], try [E2] or [E3] <name>."
+    assert protected.hits == ["hall"]
+    assert g.restore("Im [E1]: [E2], [E3] <Name>.", protected, "de") == "Im hall: /actions, /run <Name>."
+
+
+def test_mask_commands_leaves_paths_urls_and_fractions_alone():
+    from app.i18n.glossary import Protected, mask_commands
+
+    text = "See http://ha.home/config, 1/2 cup, on/off and docs/help."
+    assert mask_commands(Protected(text=text)).text == text
+
+
+def test_mask_commands_masks_a_repeated_command_once():
+    from app.i18n.glossary import Protected, mask_commands
+
+    protected = mask_commands(Protected(text="/help, then /help again"))
+    assert protected.text == "[E1], then [E1] again"

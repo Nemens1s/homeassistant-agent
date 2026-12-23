@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 
 from app.i18n.client import MT_DOWN, LangMTClient, LangMTError
 from app.i18n.detect import LOCAL_MIN_CONFIDENCE, MIN_WORDS
-from app.i18n.glossary import PLACEHOLDER_RE, Glossary
+from app.i18n.glossary import PLACEHOLDER_RE, Glossary, mask_commands
 from app.telemetry import conventions as C
 
 log = logging.getLogger("agent.i18n")
@@ -318,9 +318,10 @@ class LanguageAdapter:
         return reply
 
     async def _from_english(self, text: str, language: str) -> tuple[str, str | None]:
-        """English → *language* with entity names protected. Returns the text
-        and an error code; on failure the English text comes back unchanged."""
-        protected = self._glossary.protect(text, languages=["en"])
+        """English → *language* with entity names and slash commands
+        protected. Returns the text and an error code; on failure the English
+        text comes back unchanged."""
+        protected = mask_commands(self._glossary.protect(text, languages=["en"]))
         try:
             result = await self._client.translate(
                 protected.text, src="en", tgt=language, allowed=self._languages

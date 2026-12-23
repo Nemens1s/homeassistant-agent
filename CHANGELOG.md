@@ -6,6 +6,14 @@ produces: the next patch by default (the bump workflow sets it), or a
 minor/major version set by hand in `pyproject.toml` + `config.yaml`
 (the workflow then leaves it alone).
 
+## 0.5.23
+
+### Fixed
+
+- Translated replies keep slash commands as typed: the offline message now
+  says `/actions`, `/run` and `/help` in every language instead of
+  translating them into words that are not commands.
+
 ## 0.5.22
 
 ### Fixed

@@ -164,6 +164,32 @@ async def test_outbound_translates_the_reply_and_restores_native_names(glossary)
     assert reply == "Licht im Wohnzimmer ausgeschaltet"
 
 
+async def test_outbound_keeps_slash_commands_untranslated(glossary):
+    client = FakeMT([
+        MT("turn off the [E1]", src="de"),
+        MT("Im [E1] nicht möglich. Versuche [E2], [E3] <Name> oder [E4].", src="en"),
+    ])
+    adapter = _adapter(client, glossary)
+
+    inbound = await adapter.inbound("schalte das Wohnzimmer aus", thread_id="t")
+    reply = await adapter.outbound(
+        "Not possible in the living room. Try /actions, /run <name>, or /help.", inbound)
+
+    assert client.calls[1]["text"] == (
+        "Not possible in the [E1]. Try [E2], [E3] <name>, or [E4].")
+    assert reply == "Im Wohnzimmer nicht möglich. Versuche /actions, /run <Name> oder /help."
+
+
+async def test_from_english_keeps_slash_commands_untranslated(glossary):
+    client = FakeMT([MT("Schreibe [E1] für Hilfe.", src="en")])
+    adapter = _adapter(client, glossary)
+
+    reply = await adapter.from_english("Type /help for help.", "de")
+
+    assert client.calls[0]["text"] == "Type [E1] for help."
+    assert reply == "Schreibe /help für Hilfe."
+
+
 async def test_outbound_is_a_passthrough_for_english(glossary):
     client = FakeMT([MT("hello", src="en", translated=False)])
     adapter = _adapter(client, glossary)
