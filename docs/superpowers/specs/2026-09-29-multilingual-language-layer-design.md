@@ -161,6 +161,7 @@ Translation models mangle proper nouns and device names. The "Конкорд" LE
 - Matching is case-insensitive and longest-match-first.
 - Inbound: a match becomes a placeholder, then is restored as the English canonical form.
 - Outbound: the English form becomes a placeholder, then is restored as the first native form (the nominative).
+- Outbound also masks slash commands (`/actions`, `/run`) and restores them verbatim, so a reply never tells the user to type a translated command.
 - Russian and Estonian are heavily inflected, so the inbound forms list matters. Nominative-only restoration on output can produce slightly off grammar. That is acceptable for v1.
 
 **Why in the app, not in `lang-mt`.** The app already talks to HA. A later step can generate room entries from HA areas, and `lang-mt` stays a generic translation service.

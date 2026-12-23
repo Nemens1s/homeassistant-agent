@@ -48,6 +48,32 @@ class Protected:
     hits: list[str] = field(default_factory=list)
 
 
+COMMAND_RE = re.compile(r"(?<![\w/.:])/[A-Za-z][\w-]*(?![\w/])")
+
+
+def mask_commands(protected: Protected) -> Protected:
+    """Also mask slash commands (`/actions`, `/run`): they must reach the
+    user as typed, and MT translates them as words. Their placeholders are
+    numbered after the names'; `Glossary.restore` puts them back verbatim.
+    They are not glossary hits."""
+    entries = dict(protected.entries)
+    by_command: dict[str, str] = {}
+    pieces = []
+    cursor = 0
+    for match in COMMAND_RE.finditer(protected.text):
+        command = match.group(0)
+        mark = by_command.get(command)
+        if mark is None:
+            mark = placeholder(len(entries) + 1)
+            by_command[command] = mark
+            entries[mark] = GlossaryEntry(id=command, en=command)
+        pieces.append(protected.text[cursor:match.start()])
+        pieces.append(mark)
+        cursor = match.end()
+    pieces.append(protected.text[cursor:])
+    return Protected(text="".join(pieces), entries=entries, hits=list(protected.hits))
+
+
 class _Matcher:
     """One compiled pattern over a set of forms, plus form -> entry lookup."""
 
