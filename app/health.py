@@ -58,14 +58,18 @@ class ServiceHealth:
     def set_probe(self, probe: Probe) -> None:
         self._probe = probe
 
-    def mark_down(self, error: object = None) -> None:
+    def mark_down(self, error: object = None, hold_s: float | None = None) -> None:
         """Passive signal from a caller that hit the failure itself. A fresh
         transition wakes the loop so the next probe runs right away. With
         passive_hold_s, a passing probe cannot bring it back up before the
         hold ends: for a service whose probe route stays cheap while the real
-        work hangs."""
-        if self._passive_hold_s > 0:
-            self._hold_until = time.time() + self._passive_hold_s
+        work hangs. hold_s replaces passive_hold_s for this one call (a busy
+        server says how long it stays busy)."""
+        hold = self._passive_hold_s
+        if hold_s is not None:
+            hold = hold_s
+        if hold > 0:
+            self._hold_until = time.time() + hold
         if self._set_down(error) and self._wake is not None:
             self._wake.set()
 

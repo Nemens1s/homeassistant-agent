@@ -90,6 +90,21 @@ async def test_outage_yields_llm_unavailable_instead_of_raising():
     events = await _collect(agent)
     assert events[-1]["type"] == "llm_unavailable"
     assert "refused" in events[-1]["error"]
+    assert events[-1]["hold_s"] is None
+
+
+async def test_busy_server_outage_carries_the_hold():
+    import httpx
+    import openai
+
+    request = httpx.Request("POST", "http://x/v1/chat/completions")
+    busy = openai.InternalServerError(
+        message="busy", response=httpx.Response(503, request=request), body=None,
+    )
+    agent = FakeAgent([busy])
+    events = await _collect(agent)
+    assert events[-1]["type"] == "llm_unavailable"
+    assert events[-1]["hold_s"] == 60.0
 
 
 async def test_non_outage_errors_still_raise():

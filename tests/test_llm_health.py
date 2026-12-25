@@ -10,6 +10,7 @@ from app.agent.llm_health import (
     is_fast_path_outage,
     is_llm_outage,
     needs_reresolve,
+    outage_hold_s,
     reresolve,
 )
 from app.config import Settings
@@ -200,3 +201,43 @@ async def test_unresolved_probe_connection_errors_everywhere_is_down():
         unresolved=True,
     )
     assert await probe() is False
+
+
+def _status_error(status, headers=None):
+    request = httpx.Request("POST", "http://x/v1/chat/completions")
+    response = httpx.Response(status, headers=headers or {}, request=request)
+    if status == 503:
+        return openai.InternalServerError(message="busy", response=response, body=None)
+    return openai.InternalServerError(message="boom", response=response, body=None)
+
+
+def test_busy_hold_defaults_without_retry_after():
+    assert outage_hold_s(_status_error(503)) == 60.0
+
+
+def test_busy_hold_follows_retry_after():
+    assert outage_hold_s(_status_error(503, {"retry-after": "20"})) == 20.0
+
+
+def test_busy_hold_caps_a_long_retry_after():
+    assert outage_hold_s(_status_error(503, {"retry-after": "3600"})) == 300.0
+
+
+def test_busy_hold_ignores_an_unusable_retry_after():
+    assert outage_hold_s(_status_error(503, {"retry-after": "Wed, 21 Oct 2026 07:28:00 GMT"})) == 60.0
+    assert outage_hold_s(_status_error(503, {"retry-after": "0"})) == 60.0
+
+
+def test_no_hold_for_other_failures():
+    assert outage_hold_s(_status_error(500)) is None
+    assert outage_hold_s(httpx.ConnectError("x")) is None
+
+
+def test_busy_hold_found_in_the_cause_chain():
+    try:
+        try:
+            raise _status_error(503)
+        except openai.InternalServerError as inner:
+            raise RuntimeError("wrapped") from inner
+    except RuntimeError as outer:
+        assert outage_hold_s(outer) == 60.0

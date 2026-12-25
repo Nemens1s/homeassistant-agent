@@ -38,6 +38,42 @@ def is_llm_outage(exc: BaseException) -> bool:
     return False
 
 
+LLM_BUSY_HOLD_S = 60.0
+LLM_BUSY_HOLD_MAX_S = 300.0
+
+
+def _retry_after_s(error: openai.APIStatusError) -> float | None:
+    value = error.response.headers.get("retry-after")
+    if value is None:
+        return None
+    try:
+        seconds = float(value)
+    except ValueError:
+        return None
+    if seconds <= 0:
+        return None
+    return seconds
+
+
+def outage_hold_s(exc: BaseException) -> float | None:
+    """How long a busy LLM server (503, e.g. a router whose GPU is taken)
+    stays marked down before a passing probe may bring it back: its
+    Retry-After, capped, else LLM_BUSY_HOLD_S. None for any other failure,
+    which keeps the plain passive mark-down. Walks the cause/context chain
+    like is_llm_outage."""
+    seen = set()
+    current = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if isinstance(current, openai.APIStatusError) and current.status_code == 503:
+            seconds = _retry_after_s(current)
+            if seconds is None:
+                return LLM_BUSY_HOLD_S
+            return min(seconds, LLM_BUSY_HOLD_MAX_S)
+        current = current.__cause__ or current.__context__
+    return None
+
+
 def is_fast_path_outage(exc: BaseException) -> bool:
     return isinstance(exc, httpx.TransportError)
 

@@ -11,7 +11,7 @@ from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.errors import GraphRecursionError
 
 from app.agent.history import close_stopped_turn
-from app.agent.llm_health import is_llm_outage
+from app.agent.llm_health import is_llm_outage, outage_hold_s
 
 
 class _ThinkBuffer:
@@ -129,7 +129,11 @@ async def stream_events(
     except Exception as exc:
         if not is_llm_outage(exc):
             raise
-        yield {"type": "llm_unavailable", "error": str(exc) or type(exc).__name__}
+        yield {
+            "type": "llm_unavailable",
+            "error": str(exc) or type(exc).__name__,
+            "hold_s": outage_hold_s(exc),
+        }
         return
 
     for event in think_buf.flush():
