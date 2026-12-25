@@ -55,11 +55,16 @@ this path.
    `telemetry_db_path` are no longer options at all; `run.sh` fixes them via
    `CHECKPOINT_DB_PATH`/`TELEMETRY_DB_PATH` environment variables.
 
-   Thinking is off by default (`llm_thinking: false`): the app sends
-   `enable_thinking: false` to llama-server's Jinja chat template (`--jinja`
-   must be on, as it already is for tool calling). Templates that ignore that
-   kwarg still think; for those, start llama-server with
-   `--reasoning-budget 0` as the fallback.
+   Thinking is on by default (`llm_thinking: true`, `num_predict: 4096`).
+   With `llm_thinking: false` the app sends `enable_thinking: false` to
+   llama-server's Jinja chat template (`--jinja` must be on, as it already is
+   for tool calling). Templates that ignore that kwarg still think; for
+   those, start llama-server with `--reasoning-budget 0` as the fallback.
+
+   Behind a model router (one address, models loaded on demand, an alias
+   answered by whichever is loaded), set `llm_model` to the alias,
+   `llm_sampling: server` and `num_ctx` to the smallest context behind the
+   alias; see README "Behind a model router".
 
    If you run a multilingual model without the language layer turned on,
    set `enable_tool_subsetting: false` — the tool-subsetting heuristic is
