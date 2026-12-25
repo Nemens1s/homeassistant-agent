@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app import startup
 from app.agent.checkpointer import open_checkpointer
-from app.agent.llm_probe import resolve_llm_settings
+from app.agent.llm_probe import resolve_llm_settings, warn_if_num_ctx_unknown
 from app.api import actions as actions_api
 from app.api import chat as chat_api
 from app.api import notes as notes_api
@@ -82,6 +82,7 @@ async def _start(app: FastAPI, cfg: Settings, stack: AsyncExitStack) -> None:
     """Every startup step in order; teardown is the stack unwinding."""
     telemetry, clients, lang, notes = await _start_core(app, cfg, stack)
     run_cfg = await resolve_llm_settings(cfg)
+    warn_if_num_ctx_unknown(run_cfg)
     tools = await startup.build_tools(run_cfg, clients, stack, notes=notes, language=lang.adapter)
     app.state.ctx = tools.ctx
     app.state.enabled_tools = tools.enabled
