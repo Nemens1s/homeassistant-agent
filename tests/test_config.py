@@ -72,11 +72,18 @@ def test_load_settings_from_options_json(tmp_path, monkeypatch):
 
 
 def test_llm_thinking_round_trips_from_options_json(tmp_path, monkeypatch):
-    assert Settings(_env_file=None).llm_thinking is False
+    assert Settings(_env_file=None).llm_thinking is True
     options = tmp_path / "options.json"
-    options.write_text(json.dumps({"llm_thinking": True}))
+    options.write_text(json.dumps({"llm_thinking": False}))
     monkeypatch.setattr("app.config.OPTIONS_FILE", options)
-    assert load_settings().llm_thinking is True
+    assert load_settings().llm_thinking is False
+
+
+def test_llm_sampling_defaults_to_agent_and_rejects_other_values():
+    assert Settings(_env_file=None).llm_sampling == "agent"
+    assert Settings(_env_file=None, llm_sampling="server").llm_sampling == "server"
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, llm_sampling="router")
 
 
 def test_allow_actions_default_off():
