@@ -24,6 +24,19 @@ LLM_HTTP_TIMEOUT = httpx.Timeout(300.0, connect=3.0)
 LLM_MAX_RETRIES = 1
 
 
+async def _no_retry_when_busy(response: httpx.Response) -> None:
+    """A 503 is a server that is busy or loading and refuses at once; the SDK
+    would sleep its Retry-After (up to a minute) before retrying, in silence.
+    x-should-retry is the SDK's own switch: no retry, the turn goes to
+    command mode now and the health hold covers the rest (ADR 0004)."""
+    if response.status_code == 503:
+        response.headers["x-should-retry"] = "false"
+
+
+def _http_async_client() -> httpx.AsyncClient:
+    return httpx.AsyncClient(timeout=LLM_HTTP_TIMEOUT, event_hooks={"response": [_no_retry_when_busy]})
+
+
 def _agent_samples(settings: Settings) -> bool:
     return settings.llm_sampling == "agent"
 
@@ -79,6 +92,7 @@ def _openai_compat_kwargs(settings: Settings) -> dict:
         "streaming": True,
         "timeout": LLM_HTTP_TIMEOUT,
         "max_retries": LLM_MAX_RETRIES,
+        "http_async_client": _http_async_client(),
     }
 
 

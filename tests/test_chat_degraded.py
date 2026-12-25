@@ -516,3 +516,17 @@ def test_stream_busy_server_holds_the_llm_down():
         resp = client.post("/api/chat/stream", json={"message": "what's the temperature?"})
         assert _sse_events(resp.text)[-1]["degraded"] is True
         assert client.app.state.llm_health._hold_until > time.time() + 100
+
+
+class ThinkingAgent:
+    async def ainvoke(self, payload, config=None):
+        return {"messages": [AIMessage(content="<think>check the sensor</think>It is 21 degrees.")]}
+
+
+def test_chat_reply_never_carries_an_inline_think_block():
+    app = create_app(_settings())
+    with TestClient(app) as client:
+        _stop_probes(client)
+        client.app.state.agent = ThinkingAgent()
+        body = client.post("/api/chat", json={"message": "how warm is it?"}).json()
+        assert body["reply"] == "It is 21 degrees."

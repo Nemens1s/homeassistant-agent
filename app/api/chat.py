@@ -32,7 +32,7 @@ from app.agent.run_scope import (
     normalize_channel,
     scope_configurable,
 )
-from app.agent.streaming import stream_events
+from app.agent.streaming import stream_events, visible_reply
 from app.api.spoken import to_spoken_text
 from app.degraded import Reply
 from app.degraded.router import CommandRouter, offline_message
@@ -375,7 +375,7 @@ async def chat(req: ChatRequest, request: Request) -> ChatResponse:
                     "recursion_limit": state.settings.recursion_limit,
                 },
             )
-            reply, reply_en = await turn.finish(result["messages"][-1].content)
+            reply, reply_en = await turn.finish(visible_reply(result["messages"][-1]))
             _set_span(span, **{C.GOSLING_OUTCOME: "ok"})
             return ChatResponse(
                 reply=reply,

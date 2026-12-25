@@ -76,7 +76,9 @@ path: off sends `chat_template_kwargs: {enable_thinking: false}` so the model
 answers without a `<think>` block (faster, and more accurate on small models
 in the evals). The OpenAI-compatible path never sends that field. `num_predict`
 defaults to 4096 so a reasoning block plus the answer or a tool call fit; on
-small hardware set `llm_thinking: false` and `num_predict: 512`.
+small hardware set `llm_thinking: false` and `num_predict: 512`. The history
+budget reserves the whole `num_predict`: with an 8k context only about 1k
+tokens of history remain, so raise `num_ctx` or lower `num_predict`.
 
 `llm_sampling` (hidden, default `agent`) says who picks the sampling
 parameters. `agent` sends `temperature`, `top_p` and, on llamacpp, `min_p`,

@@ -142,3 +142,42 @@ def test_server_sampling_request_body_has_no_sampling_keys():
     for key in ("temperature", "top_p", "min_p", "top_k", "repeat_penalty", "repetition_penalty"):
         assert key not in payload
     assert payload["seed"] == 42
+
+
+async def test_busy_server_503_is_not_retried_by_the_sdk():
+    import httpx
+    import openai
+    import pytest
+
+    calls = []
+
+    def handler(request):
+        calls.append(request.url.path)
+        return httpx.Response(503, headers={"retry-after": "1"}, json={"error": {"message": "busy"}})
+
+    s = Settings(_env_file=None, llm_provider="openai", llm_url="http://x/v1", llm_model="m")
+    llm = build_llm(s)
+    transport = httpx.MockTransport(handler)
+    llm.async_client._client._client._transport = transport
+    with pytest.raises(openai.InternalServerError):
+        await llm.ainvoke("hi")
+    assert len(calls) == 1
+
+
+async def test_other_server_errors_keep_one_retry():
+    import httpx
+    import openai
+    import pytest
+
+    calls = []
+
+    def handler(request):
+        calls.append(request.url.path)
+        return httpx.Response(500, headers={"retry-after": "0"}, json={"error": {"message": "boom"}})
+
+    s = Settings(_env_file=None, llm_provider="openai", llm_url="http://x/v1", llm_model="m")
+    llm = build_llm(s)
+    llm.async_client._client._client._transport = httpx.MockTransport(handler)
+    with pytest.raises(openai.InternalServerError):
+        await llm.ainvoke("hi")
+    assert len(calls) == 2
