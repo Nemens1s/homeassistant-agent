@@ -6,6 +6,33 @@ produces: the next patch by default (the bump workflow sets it), or a
 minor/major version set by hand in `pyproject.toml` + `config.yaml`
 (the workflow then leaves it alone).
 
+## 0.6.0
+
+### Changed
+
+- Thinking is on by default (`llm_thinking: true`), and `num_predict`
+  defaults to 4096 so a reasoning block fits. On small hardware set
+  `llm_thinking: false` and `num_predict: 512` for the old behaviour.
+  The history budget reserves the whole `num_predict`, so with an 8k
+  context about 1k tokens of history remain: raise `num_ctx` or lower
+  `num_predict`.
+- Non-streamed replies (Assist) drop an inline `<think>` block, so the
+  model's reasoning is never read aloud.
+
+### Added
+
+- `llm_sampling: server` sends no sampling parameters, so the server, or a
+  router in front of several models, picks them per model. The default
+  (`agent`) keeps today's parameters; on llama.cpp-style servers the repeat
+  penalty now also goes out as `repetition_penalty`.
+- A busy LLM server (`503`) keeps the agent in command mode for its
+  `Retry-After` (60 s without one, at most 300 s) instead of trying the
+  model on every message. The client no longer retries a `503`, so the
+  first message goes to command mode at once instead of after a silent wait.
+- A startup warning when the server did not report its context size and
+  `num_ctx` is unset.
+- The log names the model that answered whenever it changes.
+
 ## 0.5.23
 
 ### Fixed

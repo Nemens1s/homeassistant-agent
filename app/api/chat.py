@@ -22,7 +22,7 @@ from opentelemetry import trace
 from pydantic import BaseModel
 
 from app.agent.history import close_dangling_turn, close_stopped_turn, ran_action_this_turn
-from app.agent.llm_health import is_llm_outage
+from app.agent.llm_health import is_llm_outage, outage_hold_s
 from app.agent.middleware.telemetry_middleware import first_step_path
 from app.agent.run_scope import (
     ASSIST_CHANNEL,
@@ -32,7 +32,7 @@ from app.agent.run_scope import (
     normalize_channel,
     scope_configurable,
 )
-from app.agent.streaming import stream_events
+from app.agent.streaming import stream_events, visible_reply
 from app.api.spoken import to_spoken_text
 from app.degraded import Reply
 from app.degraded.router import CommandRouter, offline_message
@@ -321,14 +321,15 @@ class ChatTurn:
             reply_native=reply if reply != reply_en else None,
         )
 
-    async def after_outage(self, exc: Exception) -> Reply:
-        """The LLM died mid-turn: mark it down and answer in degraded mode.
+    async def after_outage(self, exc: Exception, hold_s: float | None = None) -> Reply:
+        """The LLM died mid-turn: mark it down (held for hold_s when the
+        server said it is busy) and answer in degraded mode.
         The router gets the original text (action names may be
         non-English) and its English translation (for the fast path); the
         reply is translated back."""
         llm_health = getattr(self._state, "llm_health", None)
         if llm_health is not None:
-            llm_health.mark_down(exc)
+            llm_health.mark_down(exc, hold_s=hold_s)
         agent = self._state.agent
         thread_id = self._req.thread_id
         tool_registry = getattr(self._state, "tool_registry", None)
@@ -374,7 +375,7 @@ async def chat(req: ChatRequest, request: Request) -> ChatResponse:
                     "recursion_limit": state.settings.recursion_limit,
                 },
             )
-            reply, reply_en = await turn.finish(result["messages"][-1].content)
+            reply, reply_en = await turn.finish(visible_reply(result["messages"][-1]))
             _set_span(span, **{C.GOSLING_OUTCOME: "ok"})
             return ChatResponse(
                 reply=reply,
@@ -393,7 +394,7 @@ async def chat(req: ChatRequest, request: Request) -> ChatResponse:
 
         except Exception as exc:
             if is_llm_outage(exc):
-                reply = await turn.after_outage(exc)
+                reply = await turn.after_outage(exc, hold_s=outage_hold_s(exc))
                 _set_span(span, **{C.GOSLING_OUTCOME: "llm_unavailable"})
                 return ChatResponse(reply=reply.text, request_id=turn.request_id,
                                     reply_en=reply.text_en, degraded=True,
@@ -467,7 +468,9 @@ async def chat_stream(req: ChatRequest, request: Request) -> StreamingResponse:
                         yield _sse({**event, "request_id": turn.request_id})
                     elif kind == "llm_unavailable":
                         outcome = "llm_unavailable"
-                        reply = await turn.after_outage(ConnectionError(event.get("error", "")))
+                        reply = await turn.after_outage(
+                            ConnectionError(event.get("error", "")), hold_s=event.get("hold_s"),
+                        )
                         for frame in _reply_frames(reply, turn.request_id, turn.reply_language):
                             yield frame
                     else:

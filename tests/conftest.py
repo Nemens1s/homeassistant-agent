@@ -42,6 +42,8 @@ _SETTINGS_ENV_VARS = [
     "TEMPERATURE",
     "SEED",
     "NUM_PREDICT",
+    "LLM_THINKING",
+    "LLM_SAMPLING",
     "NUM_CTX",
     "SHOW_THINKING",
     "SYSTEM_PROMPT",

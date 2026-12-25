@@ -34,6 +34,23 @@ class OutageAgent:
         raise httpx.ConnectError("refused")
 
 
+def _busy_error():
+    import openai
+
+    request = httpx.Request("POST", "http://x/v1/chat/completions")
+    response = httpx.Response(503, headers={"retry-after": "120"}, request=request)
+    return openai.InternalServerError(message="busy", response=response, body=None)
+
+
+class BusyAgent:
+    async def ainvoke(self, payload, config=None):
+        raise _busy_error()
+
+    async def astream(self, payload, config=None, stream_mode=None):
+        raise _busy_error()
+        yield
+
+
 class CountingAgent:
     def __init__(self):
         self.calls = 0
@@ -475,3 +492,41 @@ def test_non_outage_stream_error_ends_with_error_event():
         assert events[-1]["type"] == "error"
         assert "something went wrong" in events[-1]["message"]
         assert client.app.state.llm_health.state != "down"
+
+
+def test_chat_busy_server_holds_the_llm_down():
+    import time
+
+    app = create_app(_settings())
+    with TestClient(app) as client:
+        _stop_probes(client)
+        client.app.state.agent = BusyAgent()
+        body = client.post("/api/chat", json={"message": "what's the temperature?"}).json()
+        assert body["degraded"] is True
+        assert client.app.state.llm_health._hold_until > time.time() + 100
+
+
+def test_stream_busy_server_holds_the_llm_down():
+    import time
+
+    app = create_app(_settings())
+    with TestClient(app) as client:
+        _stop_probes(client)
+        client.app.state.agent = BusyAgent()
+        resp = client.post("/api/chat/stream", json={"message": "what's the temperature?"})
+        assert _sse_events(resp.text)[-1]["degraded"] is True
+        assert client.app.state.llm_health._hold_until > time.time() + 100
+
+
+class ThinkingAgent:
+    async def ainvoke(self, payload, config=None):
+        return {"messages": [AIMessage(content="<think>check the sensor</think>It is 21 degrees.")]}
+
+
+def test_chat_reply_never_carries_an_inline_think_block():
+    app = create_app(_settings())
+    with TestClient(app) as client:
+        _stop_probes(client)
+        client.app.state.agent = ThinkingAgent()
+        body = client.post("/api/chat", json={"message": "how warm is it?"}).json()
+        assert body["reply"] == "It is 21 degrees."

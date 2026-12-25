@@ -58,3 +58,16 @@ async def resolve_llm_settings(cfg: Settings, client: httpx.AsyncClient | None =
     finally:
         if own_client:
             await client.aclose()
+
+
+def warn_if_num_ctx_unknown(settings: Settings) -> None:
+    """One startup warning when neither the server's /props nor the user set
+    num_ctx: behind a router or a plain OpenAI-style server the history
+    trimmer would otherwise budget for the 8k default without saying so."""
+    if "num_ctx" in settings.model_fields_set:
+        return
+    log.warning(
+        "num_ctx: the server did not report its context size; budgeting history for %d tokens. "
+        "Set num_ctx to the model's context size.",
+        settings.num_ctx,
+    )

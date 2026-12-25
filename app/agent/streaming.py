@@ -11,7 +11,7 @@ from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.errors import GraphRecursionError
 
 from app.agent.history import close_stopped_turn
-from app.agent.llm_health import is_llm_outage
+from app.agent.llm_health import is_llm_outage, outage_hold_s
 
 
 class _ThinkBuffer:
@@ -76,6 +76,22 @@ class _ThinkBuffer:
         return 0
 
 
+def visible_reply(message: AIMessage) -> str:
+    """The final reply without any inline <think> block, with the same rules
+    as the stream (an unclosed block hides everything after it), so a
+    non-streamed reply, e.g. Assist reading it aloud, never carries the
+    model's reasoning."""
+    buffer = _ThinkBuffer()
+    events = buffer.feed(message.text)
+    for event in buffer.flush():
+        events.append(event)
+    parts = []
+    for event in events:
+        if event["type"] == "token":
+            parts.append(event["text"])
+    return "".join(parts).strip()
+
+
 async def stream_events(
     agent, message: str, thread_id: str, recursion_limit: int,
     extra_configurable: dict | None = None,
@@ -129,7 +145,11 @@ async def stream_events(
     except Exception as exc:
         if not is_llm_outage(exc):
             raise
-        yield {"type": "llm_unavailable", "error": str(exc) or type(exc).__name__}
+        yield {
+            "type": "llm_unavailable",
+            "error": str(exc) or type(exc).__name__,
+            "hold_s": outage_hold_s(exc),
+        }
         return
 
     for event in think_buf.flush():

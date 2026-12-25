@@ -1,6 +1,8 @@
+import logging
+
 import httpx
 
-from app.agent.llm_probe import resolve_llm_settings
+from app.agent.llm_probe import resolve_llm_settings, warn_if_num_ctx_unknown
 from app.config import Settings
 
 
@@ -39,3 +41,26 @@ async def test_unreachable_falls_back_to_openai_compat():
     c = httpx.AsyncClient(transport=httpx.MockTransport(boom), base_url="http://llm")
     s = await resolve_llm_settings(Settings(_env_file=None), c)
     assert s.llm_provider == "openai"
+
+
+def test_warns_when_num_ctx_was_not_read_or_set(caplog):
+    s = Settings(_env_file=None, llm_provider="openai", llm_url="http://x/v1")
+    with caplog.at_level(logging.WARNING, logger="agent.llm"):
+        warn_if_num_ctx_unknown(s)
+    assert "num_ctx" in caplog.text
+    assert "8192" in caplog.text
+
+
+def test_no_warning_when_num_ctx_set_explicitly(caplog):
+    s = Settings(_env_file=None, llm_provider="openai", llm_url="http://x/v1", num_ctx=65536)
+    with caplog.at_level(logging.WARNING, logger="agent.llm"):
+        warn_if_num_ctx_unknown(s)
+    assert caplog.text == ""
+
+
+def test_no_warning_when_probe_read_num_ctx(caplog):
+    s = Settings(_env_file=None, llm_provider="auto", llm_url="http://x")
+    s = s.model_copy(update={"llm_provider": "llamacpp", "num_ctx": 32768})
+    with caplog.at_level(logging.WARNING, logger="agent.llm"):
+        warn_if_num_ctx_unknown(s)
+    assert caplog.text == ""

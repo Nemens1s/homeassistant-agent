@@ -48,8 +48,9 @@ detail lives. Read the linked ADR before changing the area.
 - `ha/` — `rest.py` (GETs + one `call_service`, write-domain allowlist) and
   `websocket.py` (persistent, id-correlated, cached registries). ADR 0010.
 - `agent/` — `llm.py` (`build_llm`; llama.cpp-only sampling via
-  `extra_body`, OpenAI-spec params elsewhere), `llm_health.py` (outage vs bad
-  output), `factory.py` (`create_agent` + middleware stack; the system prompt
+  `extra_body`, OpenAI-spec params elsewhere, none at all with
+  `llm_sampling: server` — ADR 0015), `llm_health.py` (outage vs bad
+  output, busy-server hold), `factory.py` (`create_agent` + middleware stack; the system prompt
   stays byte-identical, per-call text goes at the END), `run_scope.py`
   (per-run facts the agent never sees). Middleware order and each no-LLM tier
   (ActionMatch, FastPath, PreFetch, Hassil): ADRs 0001, 0003; pinned by

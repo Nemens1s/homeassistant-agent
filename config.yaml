@@ -1,5 +1,5 @@
 name: "Agent Gosling"
-version: "0.5.23"
+version: "0.6.0"
 slug: agent_gosling
 description: "Chat agent over Home Assistant state, powered by a local model (any OpenAI-compatible cloud endpoint optional)"
 url: "https://github.com/Nemens1s/homeassistant-agent"
@@ -53,6 +53,7 @@ schema:
   seed: "int?"
   num_predict: "int(128,32768)?"
   llm_thinking: "bool?"
+  llm_sampling: "list(agent|server)?"
   num_ctx: "int(1024,131072)?"
   recursion_limit: "int(2,50)?"
   max_rows: "int(5,500)?"

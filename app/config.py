@@ -8,6 +8,7 @@ environment. In dev, everything comes from .env / environment variables.
 import json
 import logging
 from pathlib import Path
+from typing import Literal
 
 from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -53,11 +54,15 @@ class Settings(BaseSettings):
         1.1, description="Penalty on already-seen tokens to curb repetition (1.0 = none). llamacpp path."
     )
     seed: int = 42
-    # Sent as max_tokens. With thinking off a spoken answer or a tool call
-    # never needs more; it also bounds runaway generations.
-    num_predict: int = 512
+    # Sent as max_tokens: room for a reasoning block plus the answer or a
+    # tool call; it also bounds runaway generations.
+    num_predict: int = 4096
     llm_thinking: bool = Field(
-        False, description="Let the model emit a reasoning block. Off sends enable_thinking=false to the chat template. llamacpp path."
+        True, description="Let the model emit a reasoning block. Off sends enable_thinking=false to the chat template. llamacpp path."
+    )
+    llm_sampling: Literal["agent", "server"] = Field(
+        "agent",
+        description="agent = send the sampling options above; server = send none, the server or a router in front of it picks per model.",
     )
     # Context size the history trimmer budgets for; with llm_provider "auto"
     # it is read from llama-server's /props.

@@ -171,3 +171,15 @@ async def test_without_a_hold_a_passing_probe_brings_it_up():
     health.mark_down("refused")
     await health.check()
     assert health.state == UP
+
+
+async def test_mark_down_hold_overrides_passive_hold():
+    probe, _ = _probe([True, True])
+    health = ServiceHealth("llm", probe)
+    health.mark_down("busy", hold_s=60.0)
+    await health.check()
+    assert health.state == DOWN
+    health._hold_until = 0.0
+    health.mark_down("refused")
+    await health.check()
+    assert health.state == UP

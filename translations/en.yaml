@@ -63,7 +63,10 @@ configuration:
     description: Upper bound on tokens generated per response.
   llm_thinking:
     name: Model thinking
-    description: Let the model emit a reasoning block before answering (llama.cpp only). Off is faster and usually more accurate on small models.
+    description: Let the model emit a reasoning block before answering (on by default). Off sends enable_thinking=false on llama.cpp; it is faster and usually more accurate on small models.
+  llm_sampling:
+    name: Sampling owner
+    description: "agent (default) sends the sampling options above. server sends none of them, so the server, or a router in front of several models, picks them per model."
   num_ctx:
     name: Context window
     description: >-

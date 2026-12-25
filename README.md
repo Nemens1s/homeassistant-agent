@@ -71,11 +71,31 @@ whether a matching entity exists in this home. `skills_enabled` (hidden,
 default `false`) turns on user-supplied troubleshooting playbooks — see
 "Skills (optional)" above.
 
-`llm_thinking` (hidden, default `false`) controls reasoning on the llamacpp
+`llm_thinking` (hidden, default `true`) controls reasoning on the llamacpp
 path: off sends `chat_template_kwargs: {enable_thinking: false}` so the model
 answers without a `<think>` block (faster, and more accurate on small models
-in the evals). `num_predict` now defaults to 512 for the same reason — no
-reasoning block needs room; raise it if you turn `llm_thinking` on.
+in the evals). The OpenAI-compatible path never sends that field. `num_predict`
+defaults to 4096 so a reasoning block plus the answer or a tool call fit; on
+small hardware set `llm_thinking: false` and `num_predict: 512`. The history
+budget reserves the whole `num_predict`: with an 8k context only about 1k
+tokens of history remain, so raise `num_ctx` or lower `num_predict`.
+
+`llm_sampling` (hidden, default `agent`) says who picks the sampling
+parameters. `agent` sends `temperature`, `top_p` and, on llamacpp, `min_p`,
+`top_k` and the repeat penalty (as both `repeat_penalty` and
+`repetition_penalty`, since llama.cpp-style servers spell it differently).
+`server` sends none of them: the server's own defaults apply. `seed` and
+`max_tokens` are always sent.
+
+**Behind a model router** (one OpenAI-compatible address that loads models on
+demand and answers an alias with whichever is loaded): set `llm_url` to the
+router, `llm_model` to its alias, `llm_sampling: server` so each model's
+defaults in the router apply, and `num_ctx` to the smallest context among the
+models behind the alias (the router has no `/props`, and the agent warns at
+startup while `num_ctx` is unset). Thinking is then the router's call too,
+per model. When the router answers `503` (its GPU is busy), the agent stays
+in command mode for the `Retry-After` it sends (60 s without one, at most
+300 s) before trying the model again.
 
 If you run a multilingual model without turning on the language layer,
 set `enable_tool_subsetting: false` — the small-model tool-subsetting

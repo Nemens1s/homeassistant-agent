@@ -18,7 +18,7 @@ from langgraph.errors import GraphRecursionError
 from app import startup
 from app.agent.checkpointer import open_checkpointer
 from app.agent.history import close_stopped_turn
-from app.agent.llm_probe import resolve_llm_settings
+from app.agent.llm_probe import resolve_llm_settings, warn_if_num_ctx_unknown
 from app.config import load_settings, warn_if_llm_unset
 from app.telemetry import conventions as C
 from app.telemetry.setup import get_tracer
@@ -264,6 +264,7 @@ async def main(save_conversations: bool = False) -> None:
         telemetry = startup.start_telemetry(settings, stack, snapshots=False)
         clients = await startup.start_ha_clients(settings, stack, ws_optional=True)
         settings = await resolve_llm_settings(settings)
+        warn_if_num_ctx_unknown(settings)
         tools = await startup.build_tools(settings, clients, stack)
         checkpointer = await stack.enter_async_context(open_checkpointer(settings))
         agent = startup.make_agent(settings, tools, checkpointer, telemetry)
